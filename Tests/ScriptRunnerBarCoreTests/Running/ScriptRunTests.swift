@@ -35,8 +35,8 @@ final class ScriptRunTests: XCTestCase {
             finished.fulfill()
         }
 
-        try run.start()
         configure?(run)
+        try run.start()
         wait(for: [finished], timeout: timeout)
 
         return (output, try XCTUnwrap(outcome))

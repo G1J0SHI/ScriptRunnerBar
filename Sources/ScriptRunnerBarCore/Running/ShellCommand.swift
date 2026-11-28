@@ -22,7 +22,8 @@ enum ShellCommand {
         let existing = (base["PATH"] ?? "").split(separator: ":").map(String.init)
         let additions = extraPathFolders.filter { !existing.contains($0) }
         environment["PATH"] = (additions + existing).joined(separator: ":")
-        environment["TERM"] = base["TERM"] ?? "xterm-256color"
+        let term = base["TERM"] ?? ""
+        environment["TERM"] = (term.isEmpty || term == "dumb") ? "xterm-256color" : term
         environment["LANG"] = base["LANG"] ?? "en_US.UTF-8"
         return environment
     }
@@ -30,6 +31,16 @@ enum ShellCommand {
     /// Single quotes expand nothing, so a path like `$(rm -rf ~)` stays inert.
     static func quote(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// What runs for `script`: a saved request passes its name and curl
+    /// arguments, each quoted so nothing in them is expanded, then whatever
+    /// typed in the app didn't fill a placeholder (extra curl options, say).
+    static func command(for script: Script, arguments: String) -> String {
+        guard let request = script.request else { return command(forScriptAt: script.url.path, arguments: arguments) }
+        let invocation = script.requestInvocation(typed: arguments)
+        let fixed = ([request.name] + (invocation?.curlArguments ?? [])).map(quote).joined(separator: " ")
+        return command(forScriptAt: script.url.path, arguments: "\(fixed) \(invocation?.extraArguments ?? arguments)")
     }
 
     /// The path is always quoted; the arguments are deliberately left raw, so

@@ -177,18 +177,19 @@ final class ToolboxTests: XCTestCase {
         XCTAssertTrue(Toolbox.scripts(matching: "Xcode").contains { $0.category == .xcode }, "category names count too")
     }
 
-    func testRunnableScriptsLeaveOutHiddenOnes() {
-        let hidden: Set<ToolboxScript.ID> = ["Git/git-dashboard.sh", "Text/uuid.sh"]
+    func testRunnableScriptsAreOnlyTheChosenOnes() {
+        let chosen: Set<ToolboxScript.ID> = ["Git/git-dashboard.sh", "Text/uuid.sh"]
+        let unused = URL(fileURLWithPath: "/tmp/unused")
 
-        let scripts = Toolbox.runnableScripts(hiding: hidden, cachedIn: URL(fileURLWithPath: "/tmp/unused"))
+        let scripts = Toolbox.runnableScripts(showing: chosen, cachedIn: unused)
 
-        XCTAssertEqual(scripts.count, Toolbox.scripts.count - 2)
-        XCTAssertFalse(scripts.contains { hidden.contains($0.builtIn?.id ?? "") })
+        XCTAssertEqual(Set(scripts.compactMap { $0.builtIn?.id }), chosen)
+        XCTAssertTrue(Toolbox.runnableScripts(showing: [], cachedIn: unused).isEmpty, "none chosen, none listed")
     }
 
     func testNothingIsWrittenUntilARunIsPrepared() throws {
         let cache = try ScriptFixture()
-        let scripts = Toolbox.runnableScripts(hiding: [], cachedIn: cache.directory)
+        let scripts = Toolbox.runnableScripts(showing: Set(Toolbox.scripts.map(\.id)), cachedIn: cache.directory)
 
         XCTAssertFalse(scripts.contains { FileManager.default.fileExists(atPath: $0.url.path) })
     }

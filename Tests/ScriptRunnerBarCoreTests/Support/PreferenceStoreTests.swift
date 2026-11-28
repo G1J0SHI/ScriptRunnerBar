@@ -73,11 +73,30 @@ final class PreferenceStoreTests: XCTestCase {
         XCTAssertEqual(store.runHistory, RunHistory())
     }
 
-    func testPersistsHiddenBuiltIns() {
-        XCTAssertEqual(store.hiddenBuiltIns, [], "every built-in shows until hidden")
-        store.hiddenBuiltIns = ["Git/git-dashboard.sh"]
+    func testNoBuiltInsAreShownUntilChosen() {
+        XCTAssertEqual(store.shownBuiltIns, [], "nothing appears on its own")
+    }
 
-        XCTAssertEqual(PreferenceStore(defaults: defaults).hiddenBuiltIns, ["Git/git-dashboard.sh"])
+    func testPersistsChosenBuiltIns() {
+        store.shownBuiltIns = ["Git/git-dashboard.sh"]
+
+        XCTAssertEqual(PreferenceStore(defaults: defaults).shownBuiltIns, ["Git/git-dashboard.sh"])
+    }
+
+    func testBuiltInsHiddenBeforeOptInKeepTheirList() {
+        defaults.set(["Git/git-dashboard.sh"], forKey: "hiddenBuiltInScripts")
+
+        let shown = store.shownBuiltIns
+
+        XCTAssertFalse(shown.contains("Git/git-dashboard.sh"), "what they hid stays hidden")
+        XCTAssertEqual(shown.count, Toolbox.scripts.count - 1, "everything else stays listed")
+    }
+
+    func testAChosenListBeatsTheOldHiddenOne() {
+        defaults.set(["Git/git-dashboard.sh"], forKey: "hiddenBuiltInScripts")
+        store.shownBuiltIns = []
+
+        XCTAssertEqual(store.shownBuiltIns, [], "choosing none sticks, instead of the old list returning")
     }
 
     func testGlobalHotKeyIsOnUntilTurnedOff() {

@@ -63,8 +63,8 @@ public enum Toolbox {
             .appendingPathComponent("ScriptRunnerBar/BuiltIn", isDirectory: true)
     }
 
-    public static func runnableScripts(hiding hidden: Set<ToolboxScript.ID>, cachedIn cache: URL = cacheDirectory) -> [Script] {
-        scripts.filter { !hidden.contains($0.id) }.map { Script(builtIn: $0, cachedIn: cache) }
+    public static func runnableScripts(showing shown: Set<ToolboxScript.ID>, cachedIn cache: URL = cacheDirectory) -> [Script] {
+        scripts.filter { shown.contains($0.id) }.map { Script(builtIn: $0, cachedIn: cache) }
     }
 
     /// Copies a built-in into the scripts folder to customise it; never overwrites.

@@ -12,6 +12,11 @@ public final class ScriptRun {
 
     private let process = Process()
     private let pipe = Pipe()
+    /// Your scripts can read what's typed under their output, as in Terminal.
+    /// Built-ins and requests get /dev/null: they never ask, and one that
+    /// reads stdin must not sit waiting for input nobody knows to type.
+    private var input: InputTerminal?
+    private var inputEnded = false
     private var decoder = UTF8StreamDecoder()
     private var ansi = ANSIParser()
     private var didFinish = false
@@ -20,7 +25,7 @@ public final class ScriptRun {
     init(script: Script, arguments: String) {
         self.script = script
 
-        let command = ShellCommand.command(forScriptAt: script.url.path, arguments: arguments)
+        let command = ShellCommand.command(for: script, arguments: arguments)
         process.executableURL = URL(fileURLWithPath: ShellCommand.shellPath)
         process.arguments = ShellCommand.arguments(for: command)
         process.environment = ShellCommand.environment(from: ProcessInfo.processInfo.environment)
@@ -28,6 +33,29 @@ public final class ScriptRun {
         // One pipe for both streams keeps output and errors in the order printed.
         process.standardOutput = pipe
         process.standardError = pipe
+        if script.isUserFile, let terminal = InputTerminal() {
+            process.standardInput = terminal.scriptSide
+            input = terminal
+        } else {
+            process.standardInput = FileHandle.nullDevice
+        }
+    }
+
+    /// True until the script ends or its input is ended.
+    public var acceptsInput: Bool { input != nil && !inputEnded && !didFinish }
+
+    /// Writes `text` to the script's standard input as typed; add the newline
+    /// yourself. Ignored once the script has stopped reading.
+    public func send(_ text: String) {
+        guard acceptsInput else { return }
+        input?.write(text)
+    }
+
+    /// End of input (what Control-D does in Terminal): `read` and `cat` stop waiting.
+    public func endInput() {
+        guard acceptsInput else { return }
+        input?.sendEndOfFile()
+        inputEnded = true
     }
 
     func start() throws {
@@ -47,6 +75,7 @@ public final class ScriptRun {
             }
         }
         try process.run()
+        input?.releaseScriptSide()
     }
 
     /// The outcome still arrives through `onFinish`, as `.killed`.
@@ -59,6 +88,8 @@ public final class ScriptRun {
     private func complete(status: Int32) {
         guard !didFinish else { return }
         didFinish = true
+        input?.close()
+        input = nil
 
         pipe.fileHandleForReading.readabilityHandler = nil
         // Drain what arrived after the last read, or a fast script loses its tail.

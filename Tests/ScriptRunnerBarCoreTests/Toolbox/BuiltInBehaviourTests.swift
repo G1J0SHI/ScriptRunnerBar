@@ -6,33 +6,12 @@ import XCTest
 /// the suite never replaces what you copied.
 @MainActor
 final class BuiltInBehaviourTests: XCTestCase {
-    private struct Run {
-        let output: String
-        let outcome: RunOutcome?
-    }
-
-    private func runBuiltIn(_ filename: String, _ arguments: String = "") throws -> Run {
+    private func runBuiltIn(_ filename: String, _ arguments: String = "") throws -> FinishedRun {
         let cache = try ScriptFixture()
         let tool = try XCTUnwrap(Toolbox.scripts.first { $0.filename == filename }, "no built-in named \(filename)")
-        let finished = expectation(description: "\(filename) finished")
-        var output = ""
-        var outcome: RunOutcome?
-
-        // Kept alive until the run ends: a coordinator that goes away stops its run.
-        let coordinator = RunCoordinator()
-        try coordinator.start(
-            Script(builtIn: tool, cachedIn: cache.directory),
-            arguments: arguments,
-            onOutput: { output += $0.plainText },
-            onFinish: { result, _ in
-                outcome = result
-                finished.fulfill()
-            }
-        )
-        wait(for: [finished], timeout: 30)
-
-        if output.contains("xcode-select") { throw XCTSkip("python3 isn't installed") }
-        return Run(output: output, outcome: outcome)
+        let run = try runToCompletion(Script(builtIn: tool, cachedIn: cache.directory), arguments: arguments)
+        if run.output.contains("xcode-select") { throw XCTSkip("python3 isn't installed") }
+        return run
     }
 
     /// End to end: from the catalog, through the cache, to output.

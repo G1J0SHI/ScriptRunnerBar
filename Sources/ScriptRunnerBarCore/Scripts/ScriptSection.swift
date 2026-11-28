@@ -24,6 +24,11 @@ public struct ScriptSection: Identifiable, Equatable, Sendable {
         return title ?? ""
     }
 
+    /// Filter results: one section in rank order, so the best match is first.
+    public static func ranked(_ scripts: [Script]) -> [ScriptSection] {
+        scripts.isEmpty ? [] : [ScriptSection(title: nil, scripts: scripts)]
+    }
+
     /// Favorites leave their own section, so each script appears once.
     public static func sections(of scripts: [Script], favorites: Set<Script.ID> = []) -> [ScriptSection] {
         let pinned = scripts.filter { favorites.contains($0.id) }
