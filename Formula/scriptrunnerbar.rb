@@ -2,8 +2,8 @@
 class Scriptrunnerbar < Formula
   desc "Run any script, anytime, with just a click"
   homepage "https://github.com/G1J0SHI/ScriptRunnerBar"
-  url "https://github.com/G1J0SHI/ScriptRunnerBar/archive/refs/tags/v1.0.0.tar.gz"
-  sha256 "9396fa261586bc05983dc296f196da0dbd8458059f150f8777416c9279e49158"
+  url "https://github.com/G1J0SHI/ScriptRunnerBar/archive/refs/tags/v1.1.0.tar.gz"
+  sha256 "938945d39a45e593f1083dd2933950e0e92ee19dee851d700c14bec4f3722b5d"
   license "MIT"
   head "https://github.com/G1J0SHI/ScriptRunnerBar.git", branch: "main"
 
