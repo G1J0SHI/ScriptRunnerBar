@@ -1,21 +1,26 @@
 import SwiftUI
 
-/// Every action with a keyboard shortcut, defined once. Feeds the menu bar
-/// commands, the toolbar's More menu and toolbar tooltips, so their titles,
-/// shortcuts and enabled states can't disagree.
+/// Every action with a shortcut, defined once, so the menus, toolbar and
+/// tooltips can't disagree on titles, keys or enabled states.
 enum AppAction: CaseIterable {
-    case newScript, chooseFolder, revealFolder, refresh, find, stopAll
-    case copyOutput, clearOutput, nextTab, previousTab, closeTab, closeFinishedTabs
+    case showMyScripts, showBuiltIns, newScript, openToolbox, chooseFolder, revealFolder, refresh, find, toggleFavorite, stopAll
+    case runAgain, copyOutput, saveOutput, clearOutput, nextTab, previousTab, closeTab, closeFinishedTabs
 
     var title: String {
         switch self {
+        case .showMyScripts: "Show My Scripts"
+        case .showBuiltIns: "Show Built-in Scripts"
         case .newScript: "New Script\u{2026}"
+        case .openToolbox: "Built-in Scripts\u{2026}"
         case .chooseFolder: "Choose Scripts Folder\u{2026}"
         case .revealFolder: "Show Scripts Folder in Finder"
         case .refresh: "Refresh"
         case .find: "Filter Scripts"
+        case .toggleFavorite: "Add to or Remove from Favorites"
         case .stopAll: "Stop All Running Scripts"
+        case .runAgain: "Run Again"
         case .copyOutput: "Copy Tab Output"
+        case .saveOutput: "Save Tab Output\u{2026}"
         case .clearOutput: "Clear Tab Output"
         case .nextTab: "Show Next Tab"
         case .previousTab: "Show Previous Tab"
@@ -26,12 +31,16 @@ enum AppAction: CaseIterable {
 
     private var key: KeyEquivalent {
         switch self {
-        case .newScript: "n"
+        case .showMyScripts: "1"
+        case .showBuiltIns: "2"
+        case .newScript, .openToolbox: "n"
         case .find: "f"
         case .chooseFolder: "o"
-        case .revealFolder, .refresh: "r"
+        case .revealFolder, .refresh, .runAgain: "r"
+        case .toggleFavorite: "d"
         case .stopAll: "."
         case .copyOutput: "c"
+        case .saveOutput: "s"
         case .clearOutput: "k"
         case .nextTab: "]"
         case .previousTab: "["
@@ -41,8 +50,10 @@ enum AppAction: CaseIterable {
 
     private var modifiers: EventModifiers {
         switch self {
-        case .newScript, .refresh, .find, .stopAll, .clearOutput: .command
-        case .chooseFolder, .revealFolder, .copyOutput, .nextTab, .previousTab, .closeTab: [.command, .shift]
+        case .showMyScripts, .showBuiltIns, .newScript, .refresh, .find, .toggleFavorite, .stopAll, .saveOutput, .clearOutput: .command
+        case .openToolbox, .chooseFolder, .revealFolder, .copyOutput, .nextTab, .previousTab, .closeTab:
+            [.command, .shift]
+        case .runAgain: [.command, .option]
         case .closeFinishedTabs: [.command, .option, .shift]
         }
     }
@@ -66,10 +77,12 @@ enum AppAction: CaseIterable {
     func isEnabled(in model: AppModel) -> Bool {
         switch self {
         case .stopAll: model.hasRunningScripts
-        case .copyOutput, .clearOutput, .closeTab: model.selectedTab != nil
+        case .runAgain: model.canRunSelectedTabAgain
+        case .copyOutput, .saveOutput, .clearOutput, .closeTab: model.selectedTab != nil
         case .nextTab, .previousTab: model.tabs.count > 1
         case .closeFinishedTabs: model.hasFinishedTabs
-        case .newScript, .chooseFolder, .find: model.isMainWindowOpen
+        case .toggleFavorite: model.isMainWindowOpen && model.selectedScript != nil
+        case .showMyScripts, .showBuiltIns, .newScript, .openToolbox, .chooseFolder, .find: model.isMainWindowOpen
         case .revealFolder, .refresh: true
         }
     }
@@ -77,13 +90,19 @@ enum AppAction: CaseIterable {
     @MainActor
     func perform(in model: AppModel) {
         switch self {
+        case .showMyScripts: model.scriptTab = .mine
+        case .showBuiltIns: model.scriptTab = .builtIn
         case .newScript: model.promptForNewScript()
+        case .openToolbox: model.browseToolbox()
         case .chooseFolder: model.isChoosingFolder = true
         case .revealFolder: model.revealScriptsFolder()
         case .refresh: model.refresh()
         case .find: model.focusSearch()
+        case .toggleFavorite: model.toggleFavoriteForSelection()
         case .stopAll: model.stopAll()
+        case .runAgain: model.runSelectedTabAgain()
         case .copyOutput: model.copySelectedTabOutput()
+        case .saveOutput: model.saveSelectedTabOutput()
         case .clearOutput: model.clearSelectedTabOutput()
         case .nextTab: model.selectNextTab()
         case .previousTab: model.selectPreviousTab()

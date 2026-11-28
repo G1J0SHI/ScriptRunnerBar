@@ -1,9 +1,12 @@
 import AppKit
+import ScriptRunnerBarCore
 
-/// The menu bar icon: a click shows the window, a right-click (or Control-click)
-/// a small menu. Filled while anything runs.
+/// The menu bar icon: click shows the window; right-click (or Control-click)
+/// opens a menu that also runs scripts. Filled while anything runs.
 @MainActor
 final class StatusItemController: NSObject {
+    private static let recentLimit = 5
+
     private let model: AppModel
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
@@ -32,7 +35,19 @@ final class StatusItemController: NSObject {
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.addItem(item("Open ScriptRunnerBar", #selector(openWindow)))
+        let open = item("Open ScriptRunnerBar", #selector(openWindow))
+        if model.isGlobalHotKeyEnabled {
+            open.keyEquivalent = "r"
+            open.keyEquivalentModifierMask = [.control, .option, .command]
+        }
+        menu.addItem(open)
+
+        addScripts(model.favoriteScripts, titled: ScriptSection.favoritesTitle, to: menu)
+        addScripts(model.recentScripts(limit: Self.recentLimit), titled: "Recent", to: menu)
+
+        menu.addItem(.separator())
+        menu.addItem(allScriptsItem())
+        menu.addItem(item(AppAction.openToolbox.title, #selector(openToolbox)))
         let stop = item(AppAction.stopAll.title, #selector(stopAll))
         stop.isEnabled = AppAction.stopAll.isEnabled(in: model)
         menu.addItem(stop)
@@ -44,6 +59,42 @@ final class StatusItemController: NSObject {
         return menu
     }
 
+    private func addScripts(_ scripts: [Script], titled title: String, to menu: NSMenu) {
+        guard !scripts.isEmpty else { return }
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: title))
+        scripts.forEach { menu.addItem(scriptItem($0)) }
+    }
+
+    private func allScriptsItem() -> NSMenuItem {
+        let parent = NSMenuItem(title: "All Scripts", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for section in ScriptSection.sections(of: model.scripts) {
+            if let title = section.displayTitle {
+                if submenu.numberOfItems > 0 { submenu.addItem(.separator()) }
+                submenu.addItem(.sectionHeader(title: title))
+            }
+            section.scripts.forEach { submenu.addItem(scriptItem($0)) }
+        }
+        parent.submenu = submenu
+        parent.isEnabled = !model.scripts.isEmpty
+        return parent
+    }
+
+    private func scriptItem(_ script: Script) -> NSMenuItem {
+        let running = model.isRunning(script)
+        let menuItem = item(script.displayName, #selector(toggleScript(_:)))
+        menuItem.representedObject = script.id
+        menuItem.image = NSImage(
+            systemSymbolName: running ? "stop.fill" : "play.fill",
+            accessibilityDescription: running ? "Stop" : "Run"
+        )
+        menuItem.toolTip = script.subtitle
+        menuItem.isEnabled = script.isExecutable
+        return menuItem
+    }
+
     private func item(_ title: String, _ action: Selector, key: String = "", target: AnyObject? = nil) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = target ?? self
@@ -51,7 +102,14 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func openWindow() { SystemActions.showMainWindow() }
+    @objc private func openToolbox() { model.browseToolbox() }
     @objc private func stopAll() { AppAction.stopAll.perform(in: model) }
+
+    @objc private func toggleScript(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? Script.ID, let script = model.script(id: id) else { return }
+        model.toggleRun(script)
+    }
+
     @objc private func about() { SystemActions.showAbout() }
     @objc private func settings() { SystemActions.showSettings() }
 

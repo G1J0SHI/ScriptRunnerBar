@@ -41,20 +41,8 @@ struct MainView: View {
         .onChange(of: model.searchFocusRequest) { isSearchFocused = true }
         .scriptsFolderPicker(isPresented: $model.isChoosingFolder, model: model)
         .sheet(isPresented: $model.isNamingScript) { NewScriptSheet() }
-        .confirmationDialog(
-            "Move \u{201C}\(model.scriptPendingDeletion?.displayName ?? "")\u{201D} to the Trash?",
-            isPresented: Binding(
-                get: { model.scriptPendingDeletion != nil },
-                set: { if !$0 { model.scriptPendingDeletion = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: model.scriptPendingDeletion
-        ) { script in
-            Button("Move to Trash", role: .destructive) { model.confirmDelete(script) }
-            Button("Cancel", role: .cancel) {}
-        } message: { script in
-            Text("\(script.filename) can be restored from the Trash.")
-        }
+        .sheet(isPresented: $model.isBrowsingToolbox) { ToolboxSheet() }
+        .scriptConfirmations(model)
         .appAlert(model)
     }
 
@@ -63,6 +51,7 @@ struct MainView: View {
         ToolbarItemGroup {
             toolbarButton(.chooseFolder, symbol: "folder")
             toolbarButton(.refresh, symbol: "arrow.clockwise")
+            toolbarButton(.openToolbox, symbol: "wrench.and.screwdriver")
             toolbarButton(.newScript, symbol: "plus")
         }
 
@@ -70,9 +59,11 @@ struct MainView: View {
             Menu {
                 ActionButton(action: .revealFolder, model: model)
                 Divider()
+                ActionButton(action: .runAgain, model: model)
                 ActionButton(action: .stopAll, model: model)
                 Divider()
                 ActionButton(action: .copyOutput, model: model)
+                ActionButton(action: .saveOutput, model: model)
                 ActionButton(action: .clearOutput, model: model)
                 ActionButton(action: .closeTab, model: model)
                 ActionButton(action: .closeFinishedTabs, model: model)

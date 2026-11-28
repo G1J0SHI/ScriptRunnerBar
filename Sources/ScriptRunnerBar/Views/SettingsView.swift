@@ -21,6 +21,18 @@ struct SettingsView: View {
                 get: { model.launchAtLogin },
                 set: { _ in model.toggleLaunchAtLogin() }
             ))
+            Toggle(isOn: Binding(
+                get: { model.isGlobalHotKeyEnabled },
+                set: { model.setGlobalHotKeyEnabled($0) }
+            )) {
+                Text("Show window with \(GlobalHotKey.displayString) from any app")
+                Text("Opens straight into the filter: type a name, press Return to run it.")
+            }
+            LabeledContent("Run history") {
+                Button("Clear") { model.clearHistory() }
+                    .disabled(model.history.records.isEmpty)
+                    .accessibilityLabel("Clear run history")
+            }
         }
         .formStyle(.grouped)
         .frame(width: 460)

@@ -19,6 +19,8 @@ final class OutputTab: Identifiable {
     let command: String
     let shebang: String?
     let startedAt: Date
+    let scriptID: Script.ID
+    let arguments: String
     /// Everything printed, without styling: what Copy Tab Output copies.
     private(set) var text = ""
     /// The styled tail that's drawn.
@@ -38,6 +40,8 @@ final class OutputTab: Identifiable {
         command = trimmedArguments.isEmpty ? path : "\(path) \(trimmedArguments)"
         shebang = script.shebang
         startedAt = Date()
+        scriptID = script.id
+        self.arguments = arguments
         title = "\(script.displayName) @ \(Self.timeFormatter.string(from: startedAt))"
     }
 
@@ -47,6 +51,11 @@ final class OutputTab: Identifiable {
     }
 
     var isFinished: Bool { outcome != nil }
+
+    /// A filename for Save Output: "deploy 14-02-09.log".
+    var suggestedFilename: String {
+        title.replacingOccurrences(of: " @ ", with: " ").replacingOccurrences(of: ":", with: "-") + ".log"
+    }
 
     var displayText: AttributedString {
         guard omittedCount > 0 else { return styledText }
@@ -93,23 +102,9 @@ final class OutputTab: Identifiable {
 
     // MARK: - Status presentation (shape and colour, never colour alone)
 
-    var statusSymbol: String {
-        switch outcome {
-        case nil: "circle.dashed"
-        case .success: "checkmark.circle.fill"
-        case .failure: "xmark.octagon.fill"
-        case .killed: "stop.circle.fill"
-        }
-    }
+    var statusSymbol: String { outcome?.symbol ?? "circle.dashed" }
 
-    var statusColor: Color {
-        switch outcome {
-        case nil: .accentColor
-        case .success: .green
-        case .failure: .red
-        case .killed: .orange
-        }
-    }
+    var statusColor: Color { outcome?.color ?? .accentColor }
 
     var statusDescription: String {
         guard let outcome, let duration else { return "Running" }
