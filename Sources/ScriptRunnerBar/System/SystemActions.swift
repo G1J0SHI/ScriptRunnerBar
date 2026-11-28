@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// The macOS services SwiftUI has no API for.
 @MainActor
@@ -49,5 +50,29 @@ enum SystemActions {
 
     static func beep() {
         NSSound.beep()
+    }
+
+    /// Asks where to save, then writes. Cancelling isn't an error.
+    static func save(_ text: String, suggestedFilename: String) throws {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = suggestedFilename
+        panel.allowedContentTypes = [.log, .plainText]
+        panel.canCreateDirectories = true
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    struct AppleScriptError: LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// The first run asks permission to control Terminal (Info.plist explains why).
+    static func runAppleScript(_ source: String) throws {
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        if let error {
+            throw AppleScriptError(errorDescription: error[NSAppleScript.errorMessage] as? String ?? "AppleScript failed.")
+        }
     }
 }

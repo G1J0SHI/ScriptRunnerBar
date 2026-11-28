@@ -1,5 +1,5 @@
-import XCTest
 @testable import ScriptRunnerBarCore
+import XCTest
 
 final class PreferenceStoreTests: XCTestCase {
     private var defaults: UserDefaults!
@@ -51,5 +51,38 @@ final class PreferenceStoreTests: XCTestCase {
 
         XCTAssertEqual(store.arguments(for: "/tmp/a.sh"), "")
         XCTAssertNil(defaults.object(forKey: PreferenceStore.argumentsKey(for: "/tmp/a.sh")))
+    }
+
+    func testPersistsFavorites() {
+        XCTAssertEqual(store.favorites, [])
+        store.favorites = ["/tmp/a.sh", "/tmp/b.sh"]
+
+        XCTAssertEqual(PreferenceStore(defaults: defaults).favorites, ["/tmp/a.sh", "/tmp/b.sh"])
+    }
+
+    func testPersistsRunHistory() {
+        var history = RunHistory()
+        history.record(RunRecord(scriptID: "/tmp/a.sh", outcome: .failure(exitCode: 3), duration: 2))
+        store.runHistory = history
+
+        XCTAssertEqual(PreferenceStore(defaults: defaults).runHistory, history)
+    }
+
+    func testCorruptRunHistoryStartsFresh() {
+        defaults.set(Data("not json".utf8), forKey: "runHistory")
+        XCTAssertEqual(store.runHistory, RunHistory())
+    }
+
+    func testPersistsHiddenBuiltIns() {
+        XCTAssertEqual(store.hiddenBuiltIns, [], "every built-in shows until hidden")
+        store.hiddenBuiltIns = ["Git/git-dashboard.sh"]
+
+        XCTAssertEqual(PreferenceStore(defaults: defaults).hiddenBuiltIns, ["Git/git-dashboard.sh"])
+    }
+
+    func testGlobalHotKeyIsOnUntilTurnedOff() {
+        XCTAssertTrue(store.isGlobalHotKeyEnabled)
+        store.isGlobalHotKeyEnabled = false
+        XCTAssertFalse(PreferenceStore(defaults: defaults).isGlobalHotKeyEnabled)
     }
 }

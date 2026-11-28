@@ -1,3 +1,4 @@
+import ScriptRunnerBarCore
 import SwiftUI
 
 struct OutputPaneView: View {
@@ -18,8 +19,11 @@ struct OutputPaneView: View {
                         OutputTextView(tab: tab)
                     }
                 } else {
-                    Text("Run a script to see its output here.")
-                        .foregroundStyle(.tertiary)
+                    ContentUnavailableView {
+                        Label("No output yet", systemImage: "terminal")
+                    } description: {
+                        Text("Pick a script and press Return to run it. Its output appears here, one tab per run.")
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -31,9 +35,10 @@ struct OutputPaneView: View {
 /// What ran and how it's going; kept out of the text so copying stays plain.
 private struct RunHeaderView: View {
     let tab: OutputTab
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(tab.command)
                     .font(.system(size: 11, design: .monospaced))
@@ -45,15 +50,67 @@ private struct RunHeaderView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            Label(tab.statusDescription, systemImage: tab.statusSymbol)
-                .font(.caption)
-                .foregroundStyle(tab.statusColor)
+            status
+            actions
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.4))
-        .accessibilityElement(children: .combine)
+    }
+
+    /// Ticks while running, so a long run visibly isn't stuck.
+    @ViewBuilder
+    private var status: some View {
+        if tab.isFinished {
+            statusLabel(tab.statusDescription)
+        } else {
+            TimelineView(.periodic(from: tab.startedAt, by: 1)) { context in
+                statusLabel("Running \(RunDuration.string(from: context.date.timeIntervalSince(tab.startedAt)))")
+            }
+        }
+    }
+
+    private func statusLabel(_ text: String) -> some View {
+        Label(text, systemImage: tab.statusSymbol)
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(tab.statusColor)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 2) {
+            if tab.isFinished {
+                headerButton(.runAgain, symbol: "arrow.clockwise", enabled: model.canRunAgain(tab)) {
+                    model.runAgain(tab)
+                }
+            } else {
+                headerButton(title: "Stop", symbol: "stop.fill", help: "Stop this run", enabled: true) {
+                    model.stop(tab)
+                }
+            }
+            headerButton(.copyOutput, symbol: "doc.on.doc", enabled: true) { model.copySelectedTabOutput() }
+            headerButton(.saveOutput, symbol: "square.and.arrow.down", enabled: true) { model.saveSelectedTabOutput() }
+        }
+        .controlSize(.small)
+    }
+
+    private func headerButton(
+        _ action: AppAction, symbol: String, enabled: Bool, perform: @escaping () -> Void
+    ) -> some View {
+        headerButton(title: action.title, symbol: symbol, help: action.tooltip, enabled: enabled, perform: perform)
+    }
+
+    private func headerButton(
+        title: String, symbol: String, help: String, enabled: Bool, perform: @escaping () -> Void
+    ) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .frame(width: 22, height: 18)
+        }
+        .buttonStyle(.borderless)
+        .disabled(!enabled)
+        .help(help)
     }
 }
 

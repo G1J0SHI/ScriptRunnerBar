@@ -1,5 +1,5 @@
-import XCTest
 @testable import ScriptRunnerBarCore
+import XCTest
 
 final class UTF8StreamDecoderTests: XCTestCase {
     private func decodeAll(_ chunks: [[UInt8]]) -> String {

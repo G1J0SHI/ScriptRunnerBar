@@ -1,6 +1,6 @@
 import Foundation
 
-public enum RunOutcome: Equatable, Sendable {
+public enum RunOutcome: Equatable, Codable, Sendable {
     case success
     case failure(exitCode: Int32)
     case killed

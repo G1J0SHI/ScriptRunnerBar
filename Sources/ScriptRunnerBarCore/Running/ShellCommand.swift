@@ -15,14 +15,15 @@ enum ShellCommand {
     /// Homebrew on Apple silicon and Intel; a Finder-launched app lacks both.
     private static let extraPathFolders = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
 
-    /// Adds the Homebrew folders to PATH, and a TERM: a Finder-launched app has
-    /// none, and `tput setaf` fails without one.
+    /// A Finder-launched app lacks these: adds Homebrew to PATH, a TERM (`tput`
+    /// fails without one) and a UTF-8 LANG (`pbcopy` mangles non-ASCII without it).
     static func environment(from base: [String: String]) -> [String: String] {
         var environment = base
         let existing = (base["PATH"] ?? "").split(separator: ":").map(String.init)
         let additions = extraPathFolders.filter { !existing.contains($0) }
         environment["PATH"] = (additions + existing).joined(separator: ":")
         environment["TERM"] = base["TERM"] ?? "xterm-256color"
+        environment["LANG"] = base["LANG"] ?? "en_US.UTF-8"
         return environment
     }
 

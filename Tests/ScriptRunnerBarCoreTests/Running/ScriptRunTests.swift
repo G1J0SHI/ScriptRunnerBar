@@ -1,5 +1,5 @@
-import XCTest
 @testable import ScriptRunnerBarCore
+import XCTest
 
 @MainActor
 final class ScriptRunTests: XCTestCase {

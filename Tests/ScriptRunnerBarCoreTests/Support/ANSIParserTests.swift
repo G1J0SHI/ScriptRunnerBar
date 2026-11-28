@@ -1,5 +1,5 @@
-import XCTest
 @testable import ScriptRunnerBarCore
+import XCTest
 
 final class ANSIParserTests: XCTestCase {
     private let esc = "\u{1B}"

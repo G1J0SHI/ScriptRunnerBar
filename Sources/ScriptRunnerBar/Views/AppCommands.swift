@@ -18,19 +18,33 @@ struct AppCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             ActionButton(action: .newScript, model: model)
+            ActionButton(action: .openToolbox, model: model)
+            Divider()
             ActionButton(action: .chooseFolder, model: model)
             ActionButton(action: .revealFolder, model: model)
             Divider()
             ActionButton(action: .refresh, model: model)
         }
 
+        CommandGroup(replacing: .saveItem) {
+            ActionButton(action: .saveOutput, model: model)
+        }
+
         CommandGroup(after: .textEditing) {
             ActionButton(action: .find, model: model)
+            ActionButton(action: .toggleFavorite, model: model)
+        }
+
+        CommandGroup(before: .toolbar) {
+            ActionButton(action: .showMyScripts, model: model)
+            ActionButton(action: .showBuiltIns, model: model)
+            Divider()
         }
 
         CommandGroup(replacing: .help) {}
 
         CommandMenu("Run") {
+            ActionButton(action: .runAgain, model: model)
             ActionButton(action: .stopAll, model: model)
             Divider()
             ActionButton(action: .copyOutput, model: model)

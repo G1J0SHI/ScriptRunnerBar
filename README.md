@@ -19,12 +19,16 @@ To uninstall: `brew uninstall scriptrunnerbar`
 
 | Shortcut       | Action                              |
 | -------------- | ----------------------------------- |
+| `⌃⌥⌘R`         | Show the window from any app        |
 | `⌘F`           | Filter scripts                      |
-| `⌘N`           | New script from template            |
+| `⌘N` / `⇧⌘N`   | New script / add built-in scripts   |
+| `⌘D`           | Add to or remove from Favorites     |
 | `⌘R`           | Refresh folder                      |
+| `⌥⌘R`          | Run the selected tab again          |
 | `⌘.`           | Stop all running scripts            |
-| `⌘,`           | Settings (folder & Launch at Login) |
-| `⇧⌘C` / `⌘K`   | Copy / clear output                 |
+| `⌘,`           | Settings                            |
+| `⇧⌘C` / `⌘S`   | Copy / save output                  |
+| `⌘K`           | Clear output                        |
 | `⇧⌘]` / `⇧⌘[`  | Next / previous tab                 |
 | `⇧⌘W` / `⌥⇧⌘W` | Close tab / close all finished tabs |
 | `Esc`          | Clear filter / hide window          |

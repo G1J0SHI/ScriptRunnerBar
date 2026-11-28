@@ -1,5 +1,5 @@
-import XCTest
 @testable import ScriptRunnerBarCore
+import XCTest
 
 final class ShellCommandTests: XCTestCase {
     func testEnvironmentPrependsTheHomebrewFolders() {
@@ -28,6 +28,11 @@ final class ShellCommandTests: XCTestCase {
 
     func testEnvironmentKeepsAnExistingTerminalType() {
         XCTAssertEqual(ShellCommand.environment(from: ["TERM": "vt100"])["TERM"], "vt100")
+    }
+
+    func testEnvironmentProvidesAUTF8LanguageWhenMissing() {
+        XCTAssertEqual(ShellCommand.environment(from: [:])["LANG"], "en_US.UTF-8")
+        XCTAssertEqual(ShellCommand.environment(from: ["LANG": "de_DE.UTF-8"])["LANG"], "de_DE.UTF-8")
     }
 
     func testRunsAsALoginShellSoProfilePATHIsLoaded() {

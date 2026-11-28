@@ -37,17 +37,14 @@ public enum ScriptCreator {
         guard let filename = filename(for: name, language: language) else { throw CreationError.invalidName }
 
         let destination = directory.appendingPathComponent(filename)
-        let fileManager = FileManager.default
-        guard !fileManager.fileExists(atPath: destination.path) else {
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
             throw CreationError.alreadyExists(destination)
         }
 
         let body = language.template(name: name, description: description)
         do {
-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-            try body.write(to: destination, atomically: true, encoding: .utf8)
             // Executable, or discovery wouldn't list it as runnable.
-            try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: destination.path)
+            try ScriptFile.write(body, to: destination, permissions: 0o755)
         } catch {
             throw CreationError.writeFailed(error.localizedDescription)
         }

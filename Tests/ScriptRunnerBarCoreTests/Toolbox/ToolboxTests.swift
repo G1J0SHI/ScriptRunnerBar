@@ -1,0 +1,248 @@
+@testable import ScriptRunnerBarCore
+import XCTest
+
+final class ToolboxTests: XCTestCase {
+    // MARK: - Catalog
+
+    func testEveryCategoryHasScripts() {
+        for category in ToolboxCategory.allCases {
+            XCTAssertFalse(Toolbox.scripts(in: category).isEmpty, "\(category) is empty")
+        }
+    }
+
+    func testIdsAreUnique() {
+        let ids = Toolbox.scripts.map(\.id)
+        XCTAssertEqual(Set(ids).count, ids.count)
+    }
+
+    /// Two rows with one name are indistinguishable in a list of a hundred.
+    func testNamesAreUnique() {
+        let names = Toolbox.scripts.map(\.name)
+        let duplicates = Dictionary(grouping: names, by: { $0 }).filter { $1.count > 1 }.keys.sorted()
+        XCTAssertTrue(duplicates.isEmpty, "duplicate names: \(duplicates)")
+    }
+
+    /// A snippet that failed to interpolate would ship as literal text.
+    func testSharedSnippetsAreFullyExpanded() {
+        for script in Toolbox.scripts {
+            XCTAssertFalse(script.contents.contains("ToolboxSnippets"), "\(script.filename) has an unexpanded snippet")
+            XCTAssertFalse(script.contents.contains("\\#("), "\(script.filename) has an unexpanded interpolation")
+        }
+    }
+
+    func testEveryScriptDeclaresAShebangNameAndDescription() {
+        for script in Toolbox.scripts {
+            XCTAssertNotNil(ScriptMetadataParser.shebang(in: script.contents), "\(script.filename) has no shebang")
+            XCTAssertNotEqual(script.name, script.filename, "\(script.filename) has no @name")
+            XCTAssertNotNil(script.summary, "\(script.filename) has no @description")
+        }
+    }
+
+    /// Raw-string indentation must be stripped, or the shebang isn't on column 0.
+    func testContentsStartAtTheShebang() {
+        for script in Toolbox.scripts {
+            XCTAssertTrue(script.contents.hasPrefix("#!"), "\(script.filename) doesn't start with #!")
+        }
+    }
+
+    func testExtensionMatchesTheInterpreter() {
+        for script in Toolbox.scripts {
+            let shebang = ScriptMetadataParser.shebang(in: script.contents) ?? ""
+            let expected = shebang.hasSuffix("python3") ? "py" : "sh"
+            XCTAssertEqual((script.filename as NSString).pathExtension, expected, script.filename)
+        }
+    }
+
+    /// Catches typos in the embedded scripts without running them (many have
+    /// side effects: the clipboard, Finder, Docker).
+    func testEveryScriptIsSyntacticallyValid() throws {
+        let fixture = try ScriptFixture()
+        for script in Toolbox.scripts {
+            let url = try fixture.makeFile(script.filename, contents: script.contents)
+            let isPython = script.filename.hasSuffix(".py")
+            let checker = isPython
+                ? ["/usr/bin/env", "python3", "-c", "import ast, sys; ast.parse(open(sys.argv[1]).read())", url.path]
+                : ["/bin/zsh", "-n", url.path]
+            let (status, output) = try run(checker)
+            if isPython, status != 0, output.contains("xcode-select") { throw XCTSkip("python3 isn't installed") }
+            XCTAssertEqual(status, 0, "\(script.filename): \(output)")
+        }
+    }
+
+    // MARK: - Built-ins as scripts
+
+    /// The python3 every Mac with the command line tools has is 3.9, where an
+    /// annotation like `str | None` crashes unless annotations are deferred.
+    func testPythonScriptsAvoidSyntaxOlderPythonsRejectAtRunTime() throws {
+        let checker = """
+        import ast, sys
+        source = open(sys.argv[1]).read()
+        tree = ast.parse(source)
+        deferred = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
+                       and any(a.name == "annotations" for a in n.names) for n in ast.walk(tree))
+        def has_union(node):
+            return node is not None and any(isinstance(n, ast.BinOp) and isinstance(n.op, ast.BitOr) for n in ast.walk(node))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                notes = [node.returns] + [a.annotation for a in node.args.args + node.args.kwonlyargs]
+            elif isinstance(node, ast.AnnAssign):
+                notes = [node.annotation]
+            else:
+                continue
+            if not deferred and any(has_union(n) for n in notes):
+                print("line", node.lineno, "uses X | Y in an annotation without 'from __future__ import annotations'")
+                sys.exit(1)
+        """
+        let fixture = try ScriptFixture()
+        for script in Toolbox.scripts where script.filename.hasSuffix(".py") {
+            let url = try fixture.makeFile(script.filename, contents: script.contents)
+            let (status, output) = try run(["/usr/bin/python3", "-c", checker, url.path])
+            if status != 0, output.contains("xcode-select") { throw XCTSkip("python3 isn't installed") }
+            XCTAssertEqual(status, 0, "\(script.filename): \(output)")
+        }
+    }
+
+    /// One look everywhere: every built-in opens with the shared title, named as
+    /// in its header, and none brings private colours that would drift from the
+    /// shared palette.
+    func testEveryBuiltInSharesTheSameLook() {
+        for script in Toolbox.scripts {
+            let title = script.filename.hasSuffix(".py") ? "header(\"\(script.name)\")" : "header \"\(script.name)\""
+            XCTAssertTrue(script.contents.contains(title), "\(script.filename) should open with \(title)")
+            for privateColour in ["print -P", "%F{", "\\033["] {
+                XCTAssertFalse(script.contents.contains(privateColour), "\(script.filename) uses \(privateColour); use the shared helpers")
+            }
+        }
+    }
+
+    /// Built-ins inspect, convert and generate. None deletes the user's files,
+    /// branches, caches or containers, and none needs a "are you sure" prompt.
+    /// The only `rm` allowed removes the script's own temp files and the data
+    /// Clipboard History itself keeps.
+    func testNoBuiltInDeletesAnythingOfTheUsers() {
+        let banned = ["--delete", "@confirm", "branch -D", "branch -d ", "system prune", "simctl delete",
+                      "simctl erase", "empty trash", "brew cleanup", "brew autoremove", "brew upgrade", "sudo "]
+        let ownFiles = ["$probes", "$log", "$du_dir", "$target", "$payload", "$PLIST", "$DATA", "$reply"]
+        for script in Toolbox.scripts {
+            for word in banned where script.contents.contains(word) {
+                // Tips may name a command for the user to run themselves.
+                let usedAsAdvice = script.contents.components(separatedBy: "\n").filter { $0.contains(word) }
+                    .allSatisfy { $0.contains("footer") || $0.contains("# @") }
+                XCTAssertTrue(usedAsAdvice, "\(script.filename) uses \"\(word)\"")
+            }
+            for line in script.contents.components(separatedBy: "\n") where line.contains("rm -") {
+                XCTAssertTrue(ownFiles.contains { line.contains($0) }, "\(script.filename) removes something it doesn't own: \(line)")
+            }
+        }
+    }
+
+    /// Xcode's tools aren't on every Mac: a script that needs one says so plainly,
+    /// and only the scripts that need it check for it.
+    func testXcodeToolChecksSitOnExactlyTheScriptsThatUseThem() {
+        let usage = ["simctl": "xcrun simctl", "xcodebuild": "xcodebuild -"]
+        for script in Toolbox.scripts {
+            for (tool, call) in usage {
+                let checks = script.contents.contains("need_dev_tool \(tool)")
+                // Report-style scripts look before using instead of stopping.
+                let looks = script.contents.contains("xcrun --find \(tool)")
+                let uses = script.contents.contains(call)
+                if checks { XCTAssertTrue(uses, "\(script.filename) checks for \(tool) but never uses it") }
+                if uses, tool == "simctl" { XCTAssertTrue(checks || looks, "\(script.filename) uses simctl without checking it exists") }
+            }
+        }
+    }
+
+    func testBuiltInsTakeTheirIdentityFromTheCatalog() throws {
+        let cache = try ScriptFixture()
+        let tool = try XCTUnwrap(Toolbox.scripts(in: .network).first { $0.filename == "kill-port.sh" })
+
+        let script = Script(builtIn: tool, cachedIn: cache.directory)
+
+        XCTAssertEqual(script.id, "builtin:Network/kill-port.sh", "can't collide with a file path")
+        XCTAssertEqual(script.displayName, "Kill Port")
+        XCTAssertEqual(script.argumentsHint, "<port> [more ports…]")
+        XCTAssertTrue(script.isBuiltIn)
+        XCTAssertTrue(script.isExecutable)
+        XCTAssertEqual(script.workingDirectory, FileManager.default.homeDirectoryForCurrentUser)
+        XCTAssertTrue(script.url.path.hasPrefix(cache.directory.path), "only ever written to the cache")
+        XCTAssertTrue(script.matches(filter: "network"), "the category is searchable")
+    }
+
+    func testSearchMatchesEveryWordAcrossNameDescriptionAndCategory() {
+        XCTAssertEqual(Toolbox.scripts(matching: "").count, Toolbox.scripts.count, "no query shows everything")
+        XCTAssertEqual(Toolbox.scripts(matching: "   ").count, Toolbox.scripts.count)
+        XCTAssertTrue(Toolbox.scripts(matching: "KILL port").contains { $0.filename == "kill-port.sh" }, "any case, any order")
+        XCTAssertTrue(Toolbox.scripts(matching: "git branch").allSatisfy { $0.category == .git || $0.matches("branch") })
+        XCTAssertTrue(Toolbox.scripts(matching: "zzzz-no-such-tool").isEmpty)
+        XCTAssertTrue(Toolbox.scripts(matching: "Xcode").contains { $0.category == .xcode }, "category names count too")
+    }
+
+    func testRunnableScriptsLeaveOutHiddenOnes() {
+        let hidden: Set<ToolboxScript.ID> = ["Git/git-dashboard.sh", "Text/uuid.sh"]
+
+        let scripts = Toolbox.runnableScripts(hiding: hidden, cachedIn: URL(fileURLWithPath: "/tmp/unused"))
+
+        XCTAssertEqual(scripts.count, Toolbox.scripts.count - 2)
+        XCTAssertFalse(scripts.contains { hidden.contains($0.builtIn?.id ?? "") })
+    }
+
+    func testNothingIsWrittenUntilARunIsPrepared() throws {
+        let cache = try ScriptFixture()
+        let scripts = Toolbox.runnableScripts(hiding: [], cachedIn: cache.directory)
+
+        XCTAssertFalse(scripts.contains { FileManager.default.fileExists(atPath: $0.url.path) })
+    }
+
+    func testPrepareToRunWritesAFreshPrivateCopyEveryTime() throws {
+        let cache = try ScriptFixture()
+        let tool = try XCTUnwrap(Toolbox.scripts.first)
+        let script = Script(builtIn: tool, cachedIn: cache.directory)
+
+        try script.prepareToRun()
+        try "#!/bin/zsh\necho tampered".write(to: script.url, atomically: true, encoding: .utf8)
+        try script.prepareToRun()
+
+        XCTAssertEqual(try String(contentsOf: script.url, encoding: .utf8), tool.contents, "a stale copy is replaced")
+        let mode = try FileManager.default.attributesOfItem(atPath: script.url.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o700, "executable, and private to the user")
+    }
+
+    // MARK: - Customising
+
+    func testCopyPutsAnEditableCopyInTheScriptsFolder() throws {
+        let folder = try ScriptFixture()
+        let tool = try XCTUnwrap(Toolbox.scripts.first)
+
+        let url = try Toolbox.copy(tool, to: folder.directory)
+
+        XCTAssertEqual(url, folder.directory.appendingPathComponent(tool.filename))
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: url.path))
+        let discovered = ScriptDiscovery.discoverScripts(in: folder.directory)
+        XCTAssertEqual(discovered.map(\.displayName), [tool.name])
+        XCTAssertFalse(discovered[0].isBuiltIn, "once copied, it's the user's own")
+    }
+
+    func testCopyNeverOverwritesAnExistingFile() throws {
+        let folder = try ScriptFixture()
+        let tool = try XCTUnwrap(Toolbox.scripts.first)
+        let existing = try folder.makeFile(tool.filename, contents: "#!/bin/zsh\necho mine")
+
+        XCTAssertThrowsError(try Toolbox.copy(tool, to: folder.directory))
+        XCTAssertEqual(try String(contentsOf: existing, encoding: .utf8), "#!/bin/zsh\necho mine")
+    }
+
+    // MARK: - Helpers
+
+    private func run(_ command: [String]) throws -> (Int32, String) {
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: command[0])
+        process.arguments = Array(command.dropFirst())
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return (process.terminationStatus, output)
+    }
+}

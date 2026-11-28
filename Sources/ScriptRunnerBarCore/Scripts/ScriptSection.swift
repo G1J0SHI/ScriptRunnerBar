@@ -1,20 +1,50 @@
 import Foundation
 
-/// Consecutive scripts from one folder, in discovery order: a section of the list.
+/// A section of the list: consecutive scripts from one folder or built-in
+/// category. Favorites come first, built-ins last.
 public struct ScriptSection: Identifiable, Equatable, Sendable {
+    public static let favoritesTitle = "Favorites"
+
     public let title: String?
     public let scripts: [Script]
-    public var id: String { title ?? "" }
+    public let isFavorites: Bool
+    public let toolboxCategory: ToolboxCategory?
 
-    public static func sections(of scripts: [Script]) -> [ScriptSection] {
-        var result: [ScriptSection] = []
-        for script in scripts {
-            if let last = result.last, last.title == script.group {
-                result[result.count - 1] = ScriptSection(title: last.title, scripts: last.scripts + [script])
+    init(title: String?, scripts: [Script], isFavorites: Bool = false, toolboxCategory: ToolboxCategory? = nil) {
+        self.title = title
+        self.scripts = scripts
+        self.isFavorites = isFavorites
+        self.toolboxCategory = toolboxCategory
+    }
+
+    /// NUL-prefixed, so a folder named "Favorites" or "Git" can't collide.
+    public var id: String {
+        if isFavorites { return "\u{0}favorites" }
+        if let toolboxCategory { return "\u{0}builtin/\(toolboxCategory.rawValue)" }
+        return title ?? ""
+    }
+
+    /// Favorites leave their own section, so each script appears once.
+    public static func sections(of scripts: [Script], favorites: Set<Script.ID> = []) -> [ScriptSection] {
+        let pinned = scripts.filter { favorites.contains($0.id) }
+        var groups: [ScriptSection] = []
+
+        for script in scripts where !favorites.contains(script.id) {
+            let category = script.builtIn?.category
+            if let last = groups.last, last.title == script.group, last.toolboxCategory == category {
+                groups[groups.count - 1] = ScriptSection(
+                    title: last.title, scripts: last.scripts + [script], toolboxCategory: category
+                )
             } else {
-                result.append(ScriptSection(title: script.group, scripts: [script]))
+                groups.append(ScriptSection(title: script.group, scripts: [script], toolboxCategory: category))
             }
         }
-        return result
+
+        let favoritesSection = pinned.isEmpty
+            ? []
+            : [ScriptSection(title: favoritesTitle, scripts: pinned, isFavorites: true)]
+        return favoritesSection
+            + groups.filter { $0.toolboxCategory == nil }
+            + groups.filter { $0.toolboxCategory != nil }
     }
 }
