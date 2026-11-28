@@ -1,5 +1,5 @@
-import XCTest
 @testable import ScriptRunnerBarCore
+import XCTest
 
 final class ScriptDiscoveryTests: XCTestCase {
     private var fixture: ScriptFixture!

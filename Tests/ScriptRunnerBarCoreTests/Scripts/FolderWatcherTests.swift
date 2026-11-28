@@ -1,5 +1,5 @@
-import XCTest
 @testable import ScriptRunnerBarCore
+import XCTest
 
 /// Real FSEvents against a real temp folder. Generous timeouts: event
 /// delivery is fast locally but can lag on a loaded machine.

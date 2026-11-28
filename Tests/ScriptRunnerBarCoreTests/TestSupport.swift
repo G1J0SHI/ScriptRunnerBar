@@ -1,5 +1,5 @@
-import XCTest
 @testable import ScriptRunnerBarCore
+import XCTest
 
 /// A throwaway folder for tests that touch the real filesystem or spawn real
 /// processes: executable bits, FSEvents and `Process` are what can break, and

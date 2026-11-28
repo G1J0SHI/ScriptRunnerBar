@@ -1,5 +1,5 @@
-import XCTest
 @testable import ScriptRunnerBarCore
+import XCTest
 
 final class ScriptMetadataParserTests: XCTestCase {
     func testParsesNameAndDescriptionFromHashComments() {
@@ -93,6 +93,26 @@ final class ScriptMetadataParserTests: XCTestCase {
 
     func testHandlesEmptyInput() {
         XCTAssertEqual(ScriptMetadataParser.parse(""), .empty)
+    }
+
+    func testParsesArgumentsHintAndConfirmation() {
+        let source = """
+        #!/bin/zsh
+        # @name: Kill Port
+        # @args: <port> [--force]
+        # @confirm: Really kill it?
+        """
+
+        let metadata = ScriptMetadataParser.parse(source)
+        XCTAssertEqual(metadata.argumentsHint, "<port> [--force]")
+        XCTAssertEqual(metadata.confirmation, "Really kill it?")
+    }
+
+    func testArgumentsHintIsNotMistakenForAnotherKey() {
+        // "@arguments:" isn't a directive; "@args:" is.
+        let metadata = ScriptMetadataParser.parse("# @arguments: nope\n# @description: yes")
+        XCTAssertNil(metadata.argumentsHint)
+        XCTAssertEqual(metadata.description, "yes")
     }
 
     // MARK: - Shebang
