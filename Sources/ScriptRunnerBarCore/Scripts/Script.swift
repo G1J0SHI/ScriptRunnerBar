@@ -1,6 +1,9 @@
 import Foundation
 
 public struct Script: Equatable, Identifiable, Sendable {
+    /// The file path, or `builtin:<category>/<file>` for a built-in, so its
+    /// arguments, star and history don't depend on where the cache lives.
+    public let id: String
     public let url: URL
     /// False for a script-looking file without the executable bit. It's still
     /// listed, with a one-click `chmod +x`.
@@ -8,9 +11,11 @@ public struct Script: Equatable, Identifiable, Sendable {
     /// The `#!` interpreter ("/usr/bin/env python3"); nil for an executable
     /// file without one, which zsh runs itself.
     public let shebang: String?
-    /// Folder path relative to the scripts root ("deploy/prod"); nil at the root.
+    /// Folder relative to the scripts root ("deploy/prod"), or a built-in's category.
     let group: String?
     let metadata: ScriptMetadata
+    /// Set when the script ships inside the app.
+    public let builtIn: ToolboxScript?
 
     init(
         url: URL,
@@ -19,17 +24,45 @@ public struct Script: Equatable, Identifiable, Sendable {
         group: String? = nil,
         isExecutable: Bool = true
     ) {
+        id = url.path
         self.url = url
         self.metadata = metadata
         self.shebang = shebang
         self.group = group
         self.isExecutable = isExecutable
+        builtIn = nil
     }
 
-    public var id: String { url.path }
+    /// `url` is where `prepareToRun()` will write it, inside `cache`.
+    init(builtIn tool: ToolboxScript, cachedIn cache: URL) {
+        id = tool.scriptID
+        url = cache.appendingPathComponent(tool.id)
+        metadata = tool.metadata
+        shebang = ScriptMetadataParser.shebang(in: tool.contents)
+        group = tool.category.title
+        isExecutable = true
+        builtIn = tool
+    }
+
     public var filename: String { url.lastPathComponent }
     public var displayName: String { metadata.name ?? filename }
     public var subtitle: String? { metadata.description }
+    /// What the script expects in its Arguments field, from `@args`.
+    public var argumentsHint: String? { metadata.argumentsHint }
+    /// Asked before each run, from `@confirm`.
+    public var confirmationPrompt: String? { metadata.confirmation }
+    public var isBuiltIn: Bool { builtIn != nil }
+
+    /// Its own folder, or home for a built-in so `Code/app` style arguments work.
+    public var workingDirectory: URL {
+        isBuiltIn ? FileManager.default.homeDirectoryForCurrentUser : url.deletingLastPathComponent()
+    }
+
+    /// Writes a built-in's file just before a run, fresh each time. No-op for files.
+    public func prepareToRun() throws {
+        guard let builtIn else { return }
+        try ScriptFile.write(builtIn.contents, to: url, permissions: 0o700)
+    }
 
     public func makeExecutable() throws {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)

@@ -24,13 +24,14 @@ public final class ScriptRun {
         process.executableURL = URL(fileURLWithPath: ShellCommand.shellPath)
         process.arguments = ShellCommand.arguments(for: command)
         process.environment = ShellCommand.environment(from: ProcessInfo.processInfo.environment)
-        process.currentDirectoryURL = script.url.deletingLastPathComponent()
+        process.currentDirectoryURL = script.workingDirectory
         // One pipe for both streams keeps output and errors in the order printed.
         process.standardOutput = pipe
         process.standardError = pipe
     }
 
     func start() throws {
+        try script.prepareToRun()
         // DispatchQueue.main (serial) rather than a Task: chunk order must be kept.
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData

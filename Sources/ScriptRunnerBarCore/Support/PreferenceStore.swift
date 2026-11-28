@@ -3,6 +3,10 @@ import Foundation
 public final class PreferenceStore {
     private static let scriptsDirectoryKey = "scriptsDirectory"
     private static let argumentsPrefix = "scriptArguments."
+    private static let favoritesKey = "favoriteScripts"
+    private static let runHistoryKey = "runHistory"
+    private static let globalHotKeyKey = "globalHotKeyEnabled"
+    private static let hiddenBuiltInsKey = "hiddenBuiltInScripts"
 
     static var defaultScriptsDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Scripts")
@@ -40,5 +44,36 @@ public final class PreferenceStore {
 
     static func argumentsKey(for scriptPath: String) -> String {
         argumentsPrefix + scriptPath
+    }
+
+    /// Script paths pinned to the top of the list.
+    public var favorites: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.favoritesKey) ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: Self.favoritesKey) }
+    }
+
+    /// Unreadable data (say, from a future version) starts a fresh history
+    /// rather than failing the launch.
+    public var runHistory: RunHistory {
+        get {
+            guard let data = defaults.data(forKey: Self.runHistoryKey),
+                  let history = try? JSONDecoder().decode(RunHistory.self, from: data)
+            else { return RunHistory() }
+            return history
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.runHistoryKey) }
+    }
+
+    /// Built-ins the user took out of the list. Hidden rather than shown, so
+    /// ones added in a later version appear without asking.
+    public var hiddenBuiltIns: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.hiddenBuiltInsKey) ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: Self.hiddenBuiltInsKey) }
+    }
+
+    /// On unless turned off: it's the quickest way to the window.
+    public var isGlobalHotKeyEnabled: Bool {
+        get { defaults.object(forKey: Self.globalHotKeyKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Self.globalHotKeyKey) }
     }
 }
