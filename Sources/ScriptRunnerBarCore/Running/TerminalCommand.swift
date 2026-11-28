@@ -6,7 +6,7 @@ public enum TerminalCommand {
     /// `cd` first, so the script starts where it would in the app.
     public static func shellCommand(for script: Script, arguments: String) -> String {
         let folder = ShellCommand.quote(script.workingDirectory.path)
-        return "cd \(folder) && \(ShellCommand.command(forScriptAt: script.url.path, arguments: arguments))"
+        return "cd \(folder) && \(ShellCommand.command(for: script, arguments: arguments))"
     }
 
     /// Call `script.prepareToRun()` first, so a built-in's file exists.

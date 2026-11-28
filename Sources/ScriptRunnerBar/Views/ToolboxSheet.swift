@@ -1,8 +1,8 @@
 import ScriptRunnerBarCore
 import SwiftUI
 
-/// Chooses which built-ins appear in the list. Only shows and hides; nothing
-/// touches the scripts folder.
+/// Chooses which built-ins appear in the list; none do until picked here.
+/// Nothing touches the scripts folder.
 struct ToolboxSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -11,7 +11,7 @@ struct ToolboxSheet: View {
 
     private var everything: Set<ToolboxScript.ID> { Set(Toolbox.scripts.map(\.id)) }
     private var currentlyShown: Set<ToolboxScript.ID> { Set(Toolbox.scripts.filter(model.isShown).map(\.id)) }
-    /// Running ones stay listed, whatever Show None says.
+    /// Running ones stay listed, whatever Select None says.
     private var locked: Set<ToolboxScript.ID> { Set(Toolbox.scripts.filter(model.isRunning).map(\.id)) }
 
     var body: some View {
@@ -70,7 +70,7 @@ struct ToolboxSheet: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
     }
 
-    /// The category title with one button to show or hide all of its (visible) scripts.
+    /// The category title with one button to select or clear all of its scripts.
     private func categoryHeader(_ category: ToolboxCategory, tools: [ToolboxScript]) -> some View {
         // Running scripts stay listed, so they neither count nor change.
         let changeable = Set(tools.map(\.id)).subtracting(locked)
@@ -80,12 +80,12 @@ struct ToolboxSheet: View {
                 .foregroundStyle(ToolboxCategory.tint)
             Spacer()
             if !changeable.isEmpty {
-                Button(allShown ? "Hide all" : "Show all") {
+                Button(allShown ? "Clear all" : "Select all") {
                     if allShown { shown.subtract(changeable) } else { shown.formUnion(changeable) }
                 }
                 .buttonStyle(.link)
                 .font(.caption)
-                .accessibilityLabel("\(allShown ? "Hide" : "Show") all \(category.title) scripts")
+                .accessibilityLabel("\(allShown ? "Clear" : "Select") all \(category.title) scripts")
             }
         }
     }
@@ -96,15 +96,15 @@ struct ToolboxSheet: View {
                 Text("Built-in Scripts")
                     .font(.headline)
                 Text(
-                    "These run straight from ScriptRunnerBar; nothing is added to your scripts folder. "
-                        + "Untick any you don\u{2019}t want in the list, or search to find one."
+                    "Tick the ones you want in your list. They run straight from ScriptRunnerBar; "
+                        + "nothing is added to your scripts folder."
                 )
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            Button(shown == everything ? "Show None" : "Show All") {
+            Button(shown == everything ? "Select None" : "Select All") {
                 shown = shown == everything ? locked : everything
             }
         }
@@ -112,7 +112,7 @@ struct ToolboxSheet: View {
 
     private var footer: some View {
         HStack {
-            Text("\(shown.count) of \(everything.count) shown")
+            Text("\(shown.count) of \(everything.count) selected")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -151,7 +151,7 @@ private struct ToolboxRow: View {
         .toggleStyle(.checkbox)
         .disabled(isLocked)
         .padding(.vertical, 2)
-        .help(isLocked ? "Stop \(tool.name) before hiding it" : tool.filename)
+        .help(isLocked ? "Stop \(tool.name) before removing it" : tool.filename)
     }
 
     private var isOnBinding: Binding<Bool> {

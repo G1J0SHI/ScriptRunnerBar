@@ -35,3 +35,33 @@ final class ScriptFixture {
 extension [StyledText] {
     var plainText: String { map(\.text).joined() }
 }
+
+struct FinishedRun {
+    let output: String
+    let outcome: RunOutcome?
+}
+
+extension XCTestCase {
+    /// Runs `script` the way the app does, through a `RunCoordinator`, and
+    /// waits for it. Generous timeout: only a hung script should fail, not a busy laptop.
+    @MainActor
+    func runToCompletion(_ script: Script, arguments: String = "", timeout: TimeInterval = 30) throws -> FinishedRun {
+        let finished = expectation(description: "\(script.displayName) finished")
+        var output = ""
+        var outcome: RunOutcome?
+
+        // Kept alive until the run ends: a coordinator that goes away stops its run.
+        let coordinator = RunCoordinator()
+        try coordinator.start(
+            script,
+            arguments: arguments,
+            onOutput: { output += $0.plainText },
+            onFinish: { result, _ in
+                outcome = result
+                finished.fulfill()
+            }
+        )
+        wait(for: [finished], timeout: timeout)
+        return FinishedRun(output: output, outcome: outcome)
+    }
+}

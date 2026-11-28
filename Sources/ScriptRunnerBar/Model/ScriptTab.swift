@@ -1,8 +1,8 @@
 import ScriptRunnerBarCore
 
-/// The two halves of the script list.
+/// The script list's tabs: the user's files, the built-ins, saved curl requests.
 enum ScriptTab: CaseIterable, Identifiable {
-    case mine, builtIn
+    case mine, builtIn, requests
 
     var id: Self { self }
 
@@ -10,10 +10,15 @@ enum ScriptTab: CaseIterable, Identifiable {
         switch self {
         case .mine: "My Scripts"
         case .builtIn: "Built-in"
+        case .requests: "Requests"
         }
     }
 
     func contains(_ script: Script) -> Bool {
-        (self == .builtIn) == script.isBuiltIn
+        switch self {
+        case .mine: script.isUserFile
+        case .builtIn: script.isBuiltIn
+        case .requests: script.isRequest
+        }
     }
 }

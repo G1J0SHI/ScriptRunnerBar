@@ -3,14 +3,17 @@ import SwiftUI
 /// Every action with a shortcut, defined once, so the menus, toolbar and
 /// tooltips can't disagree on titles, keys or enabled states.
 enum AppAction: CaseIterable {
-    case showMyScripts, showBuiltIns, newScript, openToolbox, chooseFolder, revealFolder, refresh, find, toggleFavorite, stopAll
+    case showMyScripts, showBuiltIns, showRequests, newScript, newRequest, openToolbox, chooseFolder, revealFolder, refresh, find, toggleFavorite, stopAll
     case runAgain, copyOutput, saveOutput, clearOutput, nextTab, previousTab, closeTab, closeFinishedTabs
+    case findInOutput, biggerText, smallerText, actualSizeText, editEnvironments
 
     var title: String {
         switch self {
         case .showMyScripts: "Show My Scripts"
         case .showBuiltIns: "Show Built-in Scripts"
+        case .showRequests: "Show Requests"
         case .newScript: "New Script\u{2026}"
+        case .newRequest: "New Request from cURL\u{2026}"
         case .openToolbox: "Built-in Scripts\u{2026}"
         case .chooseFolder: "Choose Scripts Folder\u{2026}"
         case .revealFolder: "Show Scripts Folder in Finder"
@@ -26,6 +29,11 @@ enum AppAction: CaseIterable {
         case .previousTab: "Show Previous Tab"
         case .closeTab: "Close Tab"
         case .closeFinishedTabs: "Close Finished Tabs"
+        case .findInOutput: "Find in Output"
+        case .biggerText: "Bigger Output Text"
+        case .smallerText: "Smaller Output Text"
+        case .actualSizeText: "Default Output Text Size"
+        case .editEnvironments: "Edit Request Environments\u{2026}"
         }
     }
 
@@ -33,8 +41,13 @@ enum AppAction: CaseIterable {
         switch self {
         case .showMyScripts: "1"
         case .showBuiltIns: "2"
-        case .newScript, .openToolbox: "n"
-        case .find: "f"
+        case .showRequests: "3"
+        case .newScript, .newRequest, .openToolbox: "n"
+        case .find, .findInOutput: "f"
+        case .biggerText: "+"
+        case .smallerText: "-"
+        case .actualSizeText: "0"
+        case .editEnvironments: "e"
         case .chooseFolder: "o"
         case .revealFolder, .refresh, .runAgain: "r"
         case .toggleFavorite: "d"
@@ -50,10 +63,11 @@ enum AppAction: CaseIterable {
 
     private var modifiers: EventModifiers {
         switch self {
-        case .showMyScripts, .showBuiltIns, .newScript, .refresh, .find, .toggleFavorite, .stopAll, .saveOutput, .clearOutput: .command
+        case .showMyScripts, .showBuiltIns, .showRequests, .newScript, .refresh, .find, .toggleFavorite, .stopAll, .saveOutput, .clearOutput,
+             .biggerText, .smallerText, .actualSizeText: .command
         case .openToolbox, .chooseFolder, .revealFolder, .copyOutput, .nextTab, .previousTab, .closeTab:
             [.command, .shift]
-        case .runAgain: [.command, .option]
+        case .runAgain, .newRequest, .findInOutput, .editEnvironments: [.command, .option]
         case .closeFinishedTabs: [.command, .option, .shift]
         }
     }
@@ -78,11 +92,18 @@ enum AppAction: CaseIterable {
         switch self {
         case .stopAll: model.hasRunningScripts
         case .runAgain: model.canRunSelectedTabAgain
-        case .copyOutput, .saveOutput, .clearOutput, .closeTab: model.selectedTab != nil
+        case .copyOutput, .clearOutput, .closeTab: model.selectedTab != nil
+        // The script editor has its own Save (\u{2318}S) and filter shortcuts, so these step aside while it's open.
+        case .saveOutput: model.selectedTab != nil && model.scriptEditor == nil
+        case .findInOutput: model.isMainWindowOpen && model.selectedTab != nil
+        // The size is clamped, and menus don't observe UserDefaults anyway.
+        case .biggerText, .smallerText, .actualSizeText, .editEnvironments: true
         case .nextTab, .previousTab: model.tabs.count > 1
         case .closeFinishedTabs: model.hasFinishedTabs
         case .toggleFavorite: model.isMainWindowOpen && model.selectedScript != nil
-        case .showMyScripts, .showBuiltIns, .newScript, .openToolbox, .chooseFolder, .find: model.isMainWindowOpen
+        case .find: model.isMainWindowOpen && model.scriptEditor == nil
+        case .showMyScripts, .showBuiltIns, .showRequests, .newScript, .newRequest, .openToolbox, .chooseFolder:
+            model.isMainWindowOpen
         case .revealFolder, .refresh: true
         }
     }
@@ -92,7 +113,9 @@ enum AppAction: CaseIterable {
         switch self {
         case .showMyScripts: model.scriptTab = .mine
         case .showBuiltIns: model.scriptTab = .builtIn
+        case .showRequests: model.scriptTab = .requests
         case .newScript: model.promptForNewScript()
+        case .newRequest: model.promptForNewRequest()
         case .openToolbox: model.browseToolbox()
         case .chooseFolder: model.isChoosingFolder = true
         case .revealFolder: model.revealScriptsFolder()
@@ -108,6 +131,11 @@ enum AppAction: CaseIterable {
         case .previousTab: model.selectPreviousTab()
         case .closeTab: model.closeSelectedTab()
         case .closeFinishedTabs: model.closeFinishedTabs()
+        case .findInOutput: NotificationCenter.default.post(name: .findInOutput, object: nil)
+        case .biggerText: AppSettings.adjustFontSize(by: 1)
+        case .smallerText: AppSettings.adjustFontSize(by: -1)
+        case .actualSizeText: AppSettings.adjustFontSize(by: nil)
+        case .editEnvironments: model.editEnvironments()
         }
     }
 }

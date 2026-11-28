@@ -2,13 +2,14 @@ import AppKit
 import ScriptRunnerBarCore
 
 /// The menu bar icon: click shows the window; right-click (or Control-click)
-/// opens a menu that also runs scripts. Filled while anything runs.
+/// opens a menu that also runs scripts. Filled, with a count, while anything
+/// runs; a warning sign after a failure you haven't seen yet.
 @MainActor
 final class StatusItemController: NSObject {
     private static let recentLimit = 5
 
     private let model: AppModel
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
     init(model: AppModel) {
         self.model = model
@@ -16,6 +17,7 @@ final class StatusItemController: NSObject {
         statusItem.button?.target = self
         statusItem.button?.action = #selector(clicked)
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        statusItem.button?.imagePosition = .imageLeading
         updateIcon()
     }
 
@@ -23,6 +25,7 @@ final class StatusItemController: NSObject {
         let event = NSApp.currentEvent
         let wantsMenu = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
         if wantsMenu { showMenu() } else { SystemActions.showMainWindow() }
+        model.unseenFailure = nil  // after the menu has shown which run failed
     }
 
     /// Attached only for this click; a permanent menu would also take the left click.
@@ -41,6 +44,17 @@ final class StatusItemController: NSObject {
             open.keyEquivalentModifierMask = [.control, .option, .command]
         }
         menu.addItem(open)
+        if let id = model.unseenFailure, let tab = model.tabs.first(where: { $0.id == id }) {
+            let failed = item("\(tab.title) failed: Show Output", #selector(showFailedTab(_:)))
+            failed.representedObject = id
+            failed.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "Failed")
+            menu.addItem(failed)
+        }
+        if let last = model.lastRunScript {
+            let again = scriptItem(last)
+            again.title = model.isRunning(last) ? "Stop \(last.displayName)" : "Run Again: \(last.displayName)"
+            menu.addItem(again)
+        }
 
         addScripts(model.favoriteScripts, titled: ScriptSection.favoritesTitle, to: menu)
         addScripts(model.recentScripts(limit: Self.recentLimit), titled: "Recent", to: menu)
@@ -102,6 +116,10 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func openWindow() { SystemActions.showMainWindow() }
+
+    @objc private func showFailedTab(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? OutputTab.ID { model.showTab(id: id) }
+    }
     @objc private func openToolbox() { model.browseToolbox() }
     @objc private func stopAll() { AppAction.stopAll.perform(in: model) }
 
@@ -114,15 +132,19 @@ final class StatusItemController: NSObject {
     @objc private func settings() { SystemActions.showSettings() }
 
     private func updateIcon() {
-        let count = withObservationTracking {
-            model.runningCount
+        let (count, failed) = withObservationTracking {
+            (model.runningCount, model.unseenFailure != nil)
         } onChange: { [weak self] in
             Task { @MainActor in self?.updateIcon() }
         }
-        let label = count > 0 ? "ScriptRunnerBar, \(count) running" : "ScriptRunnerBar"
-        let image = NSImage(systemSymbolName: count > 0 ? "terminal.fill" : "terminal", accessibilityDescription: label)
+        var label = count > 0 ? "ScriptRunnerBar, \(count) running" : "ScriptRunnerBar"
+        if failed { label += ", a run failed" }
+        let symbol = failed ? "exclamationmark.triangle.fill" : (count > 0 ? "terminal.fill" : "terminal")
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
         image?.isTemplate = true
         statusItem.button?.image = image
+        // One running is shown by the filled icon; a number only helps beyond that.
+        statusItem.button?.title = count > 1 ? "\(count)" : ""
         statusItem.button?.toolTip = label
     }
 }

@@ -16,6 +16,10 @@ public struct Script: Equatable, Identifiable, Sendable {
     let metadata: ScriptMetadata
     /// Set when the script ships inside the app.
     public let builtIn: ToolboxScript?
+    /// Set for a saved curl request, which runs through `RequestRunner`.
+    public let request: SavedRequest?
+    /// The active environment's values for a request's `{{placeholders}}`.
+    public let requestVariables: [String: String]
 
     init(
         url: URL,
@@ -31,6 +35,8 @@ public struct Script: Equatable, Identifiable, Sendable {
         self.group = group
         self.isExecutable = isExecutable
         builtIn = nil
+        request = nil
+        requestVariables = [:]
     }
 
     /// `url` is where `prepareToRun()` will write it, inside `cache`.
@@ -42,6 +48,8 @@ public struct Script: Equatable, Identifiable, Sendable {
         group = tool.category.title
         isExecutable = true
         builtIn = tool
+        request = nil
+        requestVariables = [:]
     }
 
     public var filename: String { url.lastPathComponent }
@@ -52,16 +60,22 @@ public struct Script: Equatable, Identifiable, Sendable {
     /// Asked before each run, from `@confirm`.
     public var confirmationPrompt: String? { metadata.confirmation }
     public var isBuiltIn: Bool { builtIn != nil }
+    public var isRequest: Bool { request != nil }
+    /// A file in the scripts folder, as opposed to something the app supplies.
+    public var isUserFile: Bool { !isBuiltIn && !isRequest }
 
-    /// Its own folder, or home for a built-in so `Code/app` style arguments work.
+    /// Its own folder, or home for a built-in or request, so `Code/app` style
+    /// arguments and `-d @body.json` resolve where people expect.
     public var workingDirectory: URL {
-        isBuiltIn ? FileManager.default.homeDirectoryForCurrentUser : url.deletingLastPathComponent()
+        isUserFile ? url.deletingLastPathComponent() : FileManager.default.homeDirectoryForCurrentUser
     }
 
-    /// Writes a built-in's file just before a run, fresh each time. No-op for files.
+    /// Writes a built-in's (or the request runner's) file just before a run,
+    /// fresh each time. No-op for files.
     public func prepareToRun() throws {
-        guard let builtIn else { return }
-        try ScriptFile.write(builtIn.contents, to: url, permissions: 0o700)
+        let contents = builtIn?.contents ?? (isRequest ? RequestRunner.contents : nil)
+        guard let contents else { return }
+        try ScriptFile.write(contents, to: url, permissions: 0o700)
     }
 
     public func makeExecutable() throws {
@@ -77,12 +91,9 @@ public struct Script: Equatable, Identifiable, Sendable {
         return trashed as URL?
     }
 
-    /// Finder-style matching (case- and accent-insensitive) on every visible field.
+    /// Fuzzy, case- and accent-insensitive matching on every visible field;
+    /// `ScriptSearch` ranks the matches.
     public func matches(filter: String) -> Bool {
-        let needle = filter.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else { return true }
-        return [filename, displayName, subtitle, group]
-            .compactMap { $0 }
-            .contains { $0.localizedStandardContains(needle) }
+        ScriptSearch.score(self, query: filter) != nil
     }
 }

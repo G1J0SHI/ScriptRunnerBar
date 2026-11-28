@@ -4,6 +4,9 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var isChoosingFolder = false
+    @AppStorage(AppSettings.fontSizeKey) private var fontSize = AppSettings.defaultFontSize
+    @AppStorage(AppSettings.notificationRuleKey) private var notificationRule = AppSettings.NotificationRule.smart
+    @AppStorage(AppSettings.autoCloseMinutesKey) private var autoCloseMinutes = 0
 
     var body: some View {
         Form {
@@ -32,6 +35,27 @@ struct SettingsView: View {
                 Button("Clear") { model.clearHistory() }
                     .disabled(model.history.records.isEmpty)
                     .accessibilityLabel("Clear run history")
+            }
+
+            Section("Output") {
+                LabeledContent("Text size") {
+                    Stepper("\(Int(fontSize)) pt", value: $fontSize, in: AppSettings.fontSizes, step: 1)
+                        .accessibilityLabel("Output text size, \(Int(fontSize)) points")
+                }
+                Picker(selection: $notificationRule) {
+                    ForEach(AppSettings.NotificationRule.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Text("Notify when a run finishes")
+                    Text("Repeating runs notify only when they start failing or recover.")
+                }
+                Picker(selection: $autoCloseMinutes) {
+                    ForEach(AppSettings.autoCloseChoices, id: \.self) { minutes in
+                        Text(minutes == 0 ? "Never" : "After \(minutes) minutes").tag(minutes)
+                    }
+                } label: {
+                    Text("Close successful tabs")
+                    Text("Only tabs you aren\u{2019}t looking at. Failed runs stay open.")
+                }
             }
         }
         .formStyle(.grouped)
