@@ -35,6 +35,7 @@ struct MainView: View {
         .onAppear {
             isSearchFocused = true
             model.isMainWindowOpen = true
+            model.unseenFailure = nil
         }
         .onDisappear { model.isMainWindowOpen = false }
         .toolbar { toolbarContent }
@@ -42,6 +43,16 @@ struct MainView: View {
         .scriptsFolderPicker(isPresented: $model.isChoosingFolder, model: model)
         .sheet(isPresented: $model.isNamingScript) { NewScriptSheet() }
         .sheet(isPresented: $model.isBrowsingToolbox) { ToolboxSheet() }
+        .sheet(item: $model.requestDraft) { RequestSheet(draft: $0) }
+        .sheet(item: $model.scriptEditor) { ScriptEditorSheet(draft: $0) }
+        .sheet(isPresented: $model.isEditingEnvironments) {
+            EnvironmentsSheet(environments: model.environments, selection: model.activeEnvironment?.id)
+        }
+        // Drop a script to add it to the folder, or a file with a curl command to make a request.
+        .dropDestination(for: URL.self) { urls, _ in model.importDroppedFiles(urls) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.unseenFailure = nil
+        }
         .scriptConfirmations(model)
         .appAlert(model)
     }
@@ -52,6 +63,7 @@ struct MainView: View {
             toolbarButton(.chooseFolder, symbol: "folder")
             toolbarButton(.refresh, symbol: "arrow.clockwise")
             toolbarButton(.openToolbox, symbol: "wrench.and.screwdriver")
+            toolbarButton(.newRequest, symbol: "paperplane")
             toolbarButton(.newScript, symbol: "plus")
         }
 

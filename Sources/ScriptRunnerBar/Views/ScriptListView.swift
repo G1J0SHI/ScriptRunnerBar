@@ -9,6 +9,9 @@ struct ScriptListView: View {
 
         VStack(spacing: 0) {
             ScriptTabPicker()
+            if model.scriptTab == .requests && !model.isFiltering {
+                EnvironmentBar()
+            }
             scriptList
         }
     }
@@ -32,19 +35,49 @@ struct ScriptListView: View {
         .onDeleteCommand {
             if let script = model.selectedScript { model.requestDelete(script) }
         }
-        // Return and double-click both arrive as the primary action.
         .contextMenu(forSelectionType: Script.ID.self) { ids in
             if let script = ids.first.flatMap(model.script(id:)) {
                 ScriptContextMenu(script: script)
             }
-        } primaryAction: { ids in
-            if let script = ids.first.flatMap(model.script(id:)) { model.toggleRun(script) }
         }
+        // Return runs the selection. Not the list's primary action: that fires on double-click too.
+        .onKeyPress(.return) {
+            guard let script = model.selectedScript else { return .ignored }
+            model.toggleRun(script)
+            return .handled
+        }
+        // A copied curl command pasted onto the list becomes a request.
+        .onPasteCommand(of: [.plainText]) { _ in model.pasteRequest() }
         .overlay { EmptyListView() }
     }
 }
 
-/// My Scripts | Built-in; paused while filtering, which searches both.
+/// Which environment fills in requests' `{{placeholders}}`.
+private struct EnvironmentBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Picker("Environment", selection: Binding(get: { model.activeEnvironment?.id }, set: { model.activateEnvironment($0) })) {
+                Text("No Environment").tag(RequestEnvironment.ID?.none)
+                if !model.environments.isEmpty { Divider() }
+                ForEach(model.environments) { environment in
+                    Text(environment.name).tag(RequestEnvironment.ID?.some(environment.id))
+                }
+            }
+            .fixedSize()
+            .help("Fills in {{placeholders}} in your requests")
+            Button(model.environments.isEmpty ? "Add Environment\u{2026}" : "Edit\u{2026}") { model.editEnvironments() }
+                .help(AppAction.editEnvironments.tooltip)
+            Spacer()
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+}
+
+/// My Scripts | Built-in | Requests; paused while filtering, which searches all three.
 private struct ScriptTabPicker: View {
     @Environment(AppModel.self) private var model
 
@@ -61,154 +94,12 @@ private struct ScriptTabPicker: View {
         .disabled(model.isFiltering)
         .help(
             model.isFiltering
-                ? "Filtering searches both tabs"
-                : "Switch between your scripts and the built-in ones (\u{2318}1, \u{2318}2)"
+                ? "Filtering searches every tab"
+                : "Switch between your scripts, the built-in ones and saved requests (\u{2318}1, \u{2318}2, \u{2318}3)"
         )
         .accessibilityLabel("Script source")
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-    }
-}
-
-/// Stateless: run state is read from the model, never stored here.
-private struct ScriptRow: View {
-    let script: Script
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let running = model.isRunning(script)
-
-        HStack(spacing: 10) {
-            Group {
-                if let tool = script.builtIn {
-                    BuiltInIcon(category: tool.category)
-                } else {
-                    Image(nsImage: SystemActions.icon(for: script.url))
-                        .resizable()
-                        .frame(width: 28, height: 28)
-                        .accessibilityHidden(true)
-                }
-            }
-            .opacity(script.isExecutable ? 1 : 0.5)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(script.displayName)
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-                if let subtitle = script.subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .help(subtitle)
-                }
-            }
-            .opacity(script.isExecutable ? 1 : 0.5)
-
-            Spacer(minLength: 8)
-
-            LastRunBadge(record: model.lastRun(of: script))
-
-            TextField("Arguments", text: argumentsBinding, prompt: Text(script.argumentsHint ?? "Arguments"))
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
-                .font(.system(.caption, design: .monospaced))
-                .frame(width: 150)
-                .onSubmit { model.toggleRun(script) }
-                .help(script.argumentsHint.map { "Arguments: \($0)" } ?? "Arguments, as you\u{2019}d type them in a shell")
-                .accessibilityLabel("Arguments for \(script.displayName)")
-
-            favoriteButton
-            sourceButton
-            removeButton
-            runButton(running: running)
-
-            // A fixed slot, so the row doesn't shift when a run starts or stops.
-            Group {
-                if running { ProgressView().controlSize(.small) } else { Color.clear }
-            }
-            .frame(width: 16, height: 16)
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var sourceButton: some View {
-        Button { model.edit(script) } label: {
-            Label(
-                script.isBuiltIn ? "View source of \(script.displayName)" : "Edit \(script.displayName)",
-                systemImage: script.isBuiltIn ? "doc.text.magnifyingglass" : "square.and.pencil"
-            )
-            .labelStyle(.iconOnly)
-        }
-        .buttonStyle(.borderless)
-        .help(script.isBuiltIn
-            ? "View the source. To change it, use Copy to Scripts Folder in the right-click menu."
-            : "Open \(script.filename) in your editor")
-    }
-
-    private var removeButton: some View {
-        let running = model.isRunning(script)
-        return Button {
-            if script.isBuiltIn { model.hide(script) } else { model.requestDelete(script) }
-        } label: {
-            Label(
-                script.isBuiltIn ? "Hide \(script.displayName)" : "Move \(script.displayName) to Trash",
-                systemImage: script.isBuiltIn ? "eye.slash" : "trash"
-            )
-            .labelStyle(.iconOnly)
-        }
-        .buttonStyle(.borderless)
-        .disabled(running)
-        .help(running
-            ? "Stop \(script.displayName) first"
-            : script.isBuiltIn
-            ? "Hide from the list (bring it back from Built-in Scripts)"
-            : "Move \(script.filename) to the Trash")
-    }
-
-    private var argumentsBinding: Binding<String> {
-        Binding(
-            get: { model.arguments(for: script) },
-            set: { model.setArguments($0, for: script) }
-        )
-    }
-
-    private var favoriteButton: some View {
-        let isFavorite = model.isFavorite(script)
-        return Button { model.toggleFavorite(script) } label: {
-            Label(
-                isFavorite ? "Remove \(script.displayName) from Favorites" : "Add \(script.displayName) to Favorites",
-                systemImage: isFavorite ? "star.fill" : "star"
-            )
-            .labelStyle(.iconOnly)
-            .foregroundStyle(isFavorite ? Color.yellow : Color.secondary)
-        }
-        .buttonStyle(.borderless)
-        .help(isFavorite ? "Remove from Favorites (\u{2318}D)" : "Add to Favorites (\u{2318}D)")
-    }
-
-    private func runButton(running: Bool) -> some View {
-        let symbol: String
-        let label: String
-        let help: String
-
-        if !script.isExecutable {
-            symbol = "lock.fill"
-            label = "Make \(script.displayName) executable"
-            help = "\(script.filename) isn\u{2019}t executable. Click to make it executable."
-        } else {
-            symbol = running ? "stop.fill" : "play.fill"
-            label = "\(running ? "Stop" : "Run") \(script.displayName)"
-            help = label
-        }
-
-        return Button { model.toggleRun(script) } label: {
-            Label(label, systemImage: symbol)
-                .labelStyle(.iconOnly)
-                .frame(width: 24, height: 22)
-        }
-        .buttonStyle(.borderless)
-        .help(help)
     }
 }
 
@@ -230,13 +121,20 @@ private struct ScriptContextMenu: View {
         }
         Divider()
         if script.isBuiltIn {
-            Button("View Source") { model.edit(script) }
+            Button("View Source\u{2026}") { model.edit(script) }
             Button("Copy to Scripts Folder") { model.copyToScriptsFolder(script) }
             Divider()
-            Button("Hide from List") { model.hide(script) }
+            Button("Remove from List") { model.hide(script) }
                 .disabled(running)
+        } else if script.isRequest {
+            Button("Edit Request\u{2026}") { model.edit(script) }
+            Button("Duplicate") { model.duplicateRequest(script) }
+            Button("Copy cURL Command") { model.copyCurlCommand(of: script) }
+            Divider()
+            Button("Delete\u{2026}", role: .destructive) { model.requestDelete(script) }
+                .disabled(!model.canDelete(script))
         } else {
-            Button("Open in Editor") { model.edit(script) }
+            Button("Edit Script\u{2026}") { model.edit(script) }
             Button("Show in Finder") { model.reveal(script) }
             Button("Copy Path") { model.copyPath(of: script) }
             Divider()
@@ -253,12 +151,28 @@ private struct EmptyListView: View {
     var body: some View {
         if model.visibleScripts.isEmpty {
             if model.isFiltering {
-                ContentUnavailableView.search(text: model.filter)
+                ContentUnavailableView {
+                    Label("No matches for \u{201C}\(model.filter)\u{201D}", systemImage: "magnifyingglass")
+                } description: {
+                    Text("Filtering matches names, initials (\u{201C}gst\u{201D} finds Git Standup), descriptions and folders in every tab.")
+                }
+            } else if model.scriptTab == .requests {
+                ContentUnavailableView {
+                    Label("No requests yet", systemImage: "paperplane")
+                } description: {
+                    Text("Copy a request as cURL from your browser\u{2019}s developer tools, Postman or API docs, then paste it here with \u{2318}V.")
+                } actions: {
+                    Button("New Request from cURL\u{2026}") { AppAction.newRequest.perform(in: model) }
+                        .buttonStyle(.borderedProminent)
+                }
             } else if model.scriptTab == .builtIn {
                 ContentUnavailableView {
-                    Label("All built-in scripts are hidden", systemImage: "eye.slash")
+                    Label("No built-in scripts added", systemImage: "wrench.and.screwdriver")
+                } description: {
+                    Text("Pick the ones you want. They run straight from ScriptRunnerBar.")
                 } actions: {
-                    Button("Show Built-in Scripts\u{2026}") { AppAction.openToolbox.perform(in: model) }
+                    Button("Choose Built-in Scripts\u{2026}") { AppAction.openToolbox.perform(in: model) }
+                        .buttonStyle(.borderedProminent)
                 }
             } else {
                 ContentUnavailableView {
@@ -269,40 +183,12 @@ private struct EmptyListView: View {
                     HStack {
                         Button("Choose Folder\u{2026}") { AppAction.chooseFolder.perform(in: model) }
                         Button("New Script\u{2026}") { AppAction.newScript.perform(in: model) }
-                        Button("Browse Built-in Scripts") { AppAction.showBuiltIns.perform(in: model) }
+                        Button("Choose Built-in Scripts\u{2026}") { AppAction.openToolbox.perform(in: model) }
                             .buttonStyle(.borderedProminent)
                     }
                 }
             }
         }
-    }
-}
-
-/// How the last run went, in a fixed slot so rows stay aligned.
-private struct LastRunBadge: View {
-    let record: RunRecord?
-
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter
-    }()
-
-    var body: some View {
-        Group {
-            if let record {
-                let when = Self.relativeFormatter.localizedString(for: record.finishedAt, relativeTo: Date())
-                let summary = "Last run \(when): \(record.outcome.statusDescription) after \(RunDuration.string(from: record.duration))"
-                Image(systemName: record.outcome.symbol)
-                    .foregroundStyle(record.outcome.color)
-                    .help(summary)
-                    .accessibilityLabel(summary)
-            } else {
-                Color.clear.accessibilityHidden(true)
-            }
-        }
-        .font(.system(size: 11))
-        .frame(width: 14)
     }
 }
 

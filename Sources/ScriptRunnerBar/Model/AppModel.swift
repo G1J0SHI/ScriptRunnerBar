@@ -6,10 +6,13 @@ import ScriptRunnerBarCore
 @MainActor @Observable
 final class AppModel {
     @ObservationIgnored private let preferences: PreferenceStore
-    @ObservationIgnored private let notifier = RunNotifier()
+    @ObservationIgnored let notifier = RunNotifier()
     @ObservationIgnored private let runs = RunCoordinator()
     @ObservationIgnored private var folderWatcher: FolderWatcher?
     @ObservationIgnored private var hotKey: GlobalHotKey?
+    @ObservationIgnored let requestLibrary: RequestLibrary
+    @ObservationIgnored let environmentLibrary: EnvironmentLibrary
+    let argumentStore: ArgumentStore
 
     private(set) var scriptsDirectory: URL
     private(set) var scripts: [Script] = []
@@ -25,13 +28,18 @@ final class AppModel {
         didSet { preferences.runHistory = history }
     }
 
-    private(set) var hiddenBuiltIns: Set<ToolboxScript.ID> {
-        didSet { preferences.hiddenBuiltIns = hiddenBuiltIns }
+    private(set) var shownBuiltIns: Set<ToolboxScript.ID> {
+        didSet { preferences.shownBuiltIns = shownBuiltIns }
     }
 
     private(set) var isGlobalHotKeyEnabled: Bool
     /// A counter, not a flag, so two requests in a row both register.
     private(set) var searchFocusRequest = 0
+    /// Bumped when the environments change, for views that list them.
+    private(set) var environmentsRevision = 0
+    /// The tab of a run that failed while the window wasn't in front; the menu
+    /// bar icon and menu say so until you look.
+    var unseenFailure: OutputTab.ID?
 
     var selection: Script.ID?
     var scriptTab = ScriptTab.mine {
@@ -52,6 +60,11 @@ final class AppModel {
     var scriptPendingDeletion: Script?
     var pendingRun: PendingRun?
     var isBrowsingToolbox = false
+    /// The request editor's contents while it's open.
+    var requestDraft: RequestDraft?
+    var isEditingEnvironments = false
+    /// The script open in the editor, or nil.
+    var scriptEditor: ScriptEditorDraft?
 
     init(preferences: PreferenceStore = PreferenceStore()) {
         self.preferences = preferences
@@ -59,11 +72,20 @@ final class AppModel {
         favorites = preferences.favorites
         history = preferences.runHistory
         isGlobalHotKeyEnabled = preferences.isGlobalHotKeyEnabled
-        hiddenBuiltIns = preferences.hiddenBuiltIns
+        shownBuiltIns = preferences.shownBuiltIns
+        requestLibrary = RequestLibrary(preferences: preferences)
+        environmentLibrary = EnvironmentLibrary(store: KeychainStore(), preferences: preferences)
+        argumentStore = ArgumentStore(preferences: preferences)
     }
 
     func start() {
         runs.onRunStateChange = { [weak self] in self?.syncRunState() }
+        requestLibrary.onChange = { [weak self] in self?.reloadScripts() }
+        environmentLibrary.onChange = { [weak self] in
+            self?.environmentsRevision += 1
+            self?.reloadScripts()
+        }
+        notifier.onOpen = { [weak self] tabID in self?.showTab(id: tabID) }
         notifier.requestAuthorization()
         hotKey = GlobalHotKey { [weak self] in self?.summonWindow() }
         applyGlobalHotKey()
@@ -78,17 +100,20 @@ final class AppModel {
     var hasFinishedTabs: Bool { tabs.contains(where: \.isFinished) }
     var selectedTab: OutputTab? { tabs.first { $0.id == selectedTabID } ?? tabs.last }
     var selectedScript: Script? { selection.flatMap(script(id:)) }
-    /// Filtering searches both tabs.
+    /// Filtering searches every tab.
     var isFiltering: Bool { !filter.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// While filtering: matches from every tab, best first.
     var visibleScripts: [Script] {
-        scripts.filter { $0.matches(filter: filter) && (isFiltering || scriptTab.contains($0)) }
+        isFiltering ? ScriptSearch.rank(scripts, query: filter, history: history) : scripts.filter(scriptTab.contains)
     }
 
     func count(in tab: ScriptTab) -> Int {
         scripts.filter { tab.contains($0) && $0.matches(filter: filter) }.count
     }
 
-    var sections: [ScriptSection] { ScriptSection.sections(of: visibleScripts, favorites: favorites) }
+    var sections: [ScriptSection] {
+        isFiltering ? ScriptSection.ranked(visibleScripts) : ScriptSection.sections(of: visibleScripts, favorites: favorites)
+    }
     var favoriteScripts: [Script] { scripts.filter(isFavorite) }
 
     func script(id: Script.ID) -> Script? { scripts.first { $0.id == id } }
@@ -121,10 +146,11 @@ final class AppModel {
         folderWatcher = FolderWatcher(url: scriptsDirectory) { [weak self] in self?.reloadIfChanged() }
     }
 
-    /// The folder's scripts, then the built-ins the user hasn't hidden.
+    /// The folder's scripts, the built-ins the user chose, then saved requests.
     private func reloadScripts(_ discovered: [Script]? = nil) {
         scripts = (discovered ?? ScriptDiscovery.discoverScripts(in: scriptsDirectory))
-            + Toolbox.runnableScripts(hiding: hiddenBuiltIns)
+            + Toolbox.runnableScripts(showing: shownBuiltIns)
+            + requestLibrary.scripts(variables: environmentLibrary.activeValues)
         for script in scripts where arguments[script.id] == nil {
             arguments[script.id] = preferences.arguments(for: script.id)
         }
@@ -134,7 +160,7 @@ final class AppModel {
     /// FSEvents fires on any change; rebuild only when the scripts differ.
     private func reloadIfChanged() {
         let discovered = ScriptDiscovery.discoverScripts(in: scriptsDirectory)
-        if discovered != scripts.filter({ !$0.isBuiltIn }) { reloadScripts(discovered) }
+        if discovered != scripts.filter(\.isUserFile) { reloadScripts(discovered) }
     }
 
     // MARK: - Filter and selection
@@ -202,7 +228,7 @@ final class AppModel {
         requestRun(script, arguments: tab.arguments)
     }
 
-    /// For scripts that read input or need sudo, which a pipe can't provide.
+    /// For sudo and full-screen programs, which need a real terminal.
     func runInTerminal(_ script: Script) {
         do {
             try script.prepareToRun()
@@ -215,6 +241,15 @@ final class AppModel {
     /// The confirmation lives in the window, so bring it up if needed
     /// (say, for a run started from the menu bar).
     private func requestRun(_ script: Script, arguments: String) {
+        // A request that doesn't parse opens in the editor, which says what's wrong.
+        if script.isRequest, script.request?.curl == nil {
+            editRequest(script)
+            return
+        }
+        if let missing = script.requestInvocation(typed: arguments)?.missing, !missing.isEmpty {
+            alert = missingVariablesAlert(for: script, missing: missing)
+            return
+        }
         guard script.confirmationPrompt != nil else {
             startRun(script, arguments: arguments)
             return
@@ -232,11 +267,15 @@ final class AppModel {
         }
     }
 
-    /// Always a new tab, so a repeat run never overwrites output being compared.
-    private func startRun(_ script: Script, arguments: String) {
-        let tab = OutputTab(script: script, arguments: arguments)
-        tabs.append(tab)
-        selectedTabID = tab.id
+    /// A new tab per run, so output being compared is never overwritten; only
+    /// a repeating tab runs again in place.
+    private func startRun(_ script: Script, arguments: String, in repeatingTab: OutputTab? = nil) {
+        let tab = repeatingTab ?? OutputTab(script: script, arguments: arguments)
+        if repeatingTab == nil {
+            tabs.append(tab)
+            selectedTabID = tab.id
+        }
+        argumentStore.remember(arguments, for: script)
 
         do {
             tab.run = try runs.start(
@@ -246,7 +285,7 @@ final class AppModel {
                 onFinish: { [weak self, weak tab] outcome, duration in
                     tab?.finish(outcome, duration: duration)
                     self?.recordRun(of: script, outcome: outcome, duration: duration)
-                    self?.notifier.notifyFinished(scriptName: script.displayName, outcome: outcome)
+                    if let tab { self?.runFinished(in: tab, script: script, outcome: outcome, duration: duration) }
                 }
             )
         } catch {
@@ -254,6 +293,18 @@ final class AppModel {
             tab.finish(.failure(exitCode: -1), duration: 0)
             recordRun(of: script, outcome: .failure(exitCode: -1), duration: 0)
         }
+    }
+
+    /// The next run of a repeating tab, unless the script was deleted or is
+    /// already running elsewhere.
+    func repeatRun(in tab: OutputTab) {
+        guard tabs.contains(where: { $0 === tab }), let script = script(id: tab.scriptID),
+              script.isExecutable, !isRunning(script) else {
+            tab.nextRunAt = nil
+            return
+        }
+        tab.prepareForRepeat()
+        startRun(script, arguments: tab.arguments, in: tab)
     }
 
     private func recordRun(of script: Script, outcome: RunOutcome, duration: TimeInterval) {
@@ -274,7 +325,10 @@ final class AppModel {
         selectedTabID = tab.id
     }
 
+    /// Also stops a repeating tab from repeating.
     func stop(_ tab: OutputTab) {
+        tab.repeatInterval = nil
+        tab.nextRunAt = nil
         tab.run?.stop()
     }
 
@@ -345,21 +399,21 @@ final class AppModel {
         if !isMainWindowOpen { SystemActions.showMainWindow() }
     }
 
-    func isShown(_ tool: ToolboxScript) -> Bool { !hiddenBuiltIns.contains(tool.id) }
+    func isShown(_ tool: ToolboxScript) -> Bool { shownBuiltIns.contains(tool.id) }
 
     /// A running built-in stays listed, so it can still be stopped.
     func isRunning(_ tool: ToolboxScript) -> Bool { runningIDs.contains(tool.scriptID) }
 
-    /// Ticked built-ins are listed; the rest are hidden (running ones stay).
+    /// Ticked built-ins are listed; the rest aren't (running ones stay).
     func showBuiltIns(_ shown: Set<ToolboxScript.ID>) {
         isBrowsingToolbox = false
-        hiddenBuiltIns = Set(Toolbox.scripts.filter { !shown.contains($0.id) && !isRunning($0) }.map(\.id))
+        shownBuiltIns = shown.union(Toolbox.scripts.filter { isRunning($0) }.map(\.id))
         reloadScripts()
     }
 
     func hide(_ script: Script) {
         guard let tool = script.builtIn, !isRunning(script) else { return }
-        hiddenBuiltIns.insert(tool.id)
+        shownBuiltIns.remove(tool.id)
         reloadScripts()
     }
 
@@ -367,10 +421,7 @@ final class AppModel {
         guard let tool = script.builtIn else { return }
         do {
             let url = try Toolbox.copy(tool, to: scriptsDirectory)
-            reloadScripts()
-            scriptTab = .mine
-            selection = url.path
-            SystemActions.open(url)
+            showNewScript(at: url)
         } catch {
             alert = AlertContent(couldnt: "copy \(tool.filename) to your scripts folder", error: error)
         }
@@ -402,10 +453,7 @@ final class AppModel {
                 language: newScript.language,
                 in: scriptsDirectory
             )
-            reloadScripts()
-            scriptTab = .mine
-            selection = url.path
-            SystemActions.open(url)
+            showNewScript(at: url)
         } catch {
             alert = AlertContent(couldnt: "create the script", error: error)
         }
@@ -420,6 +468,11 @@ final class AppModel {
     func confirmDelete(_ script: Script) {
         scriptPendingDeletion = nil
         do {
+            if let request = script.request {
+                forget(script)
+                requestLibrary.remove(id: request.id)
+                return
+            }
             try script.moveToTrash()
             forget(script)
             reloadScripts()
@@ -435,16 +488,32 @@ final class AppModel {
         setArguments("", for: script)
         favorites.remove(script.id)
         history.forget(scriptID: script.id)
+        argumentStore.forget(script)
     }
 
-    /// A built-in opens read-only in spirit: its cached copy is rewritten on every run.
+    /// Your scripts open for editing, built-ins read-only, requests in their own editor; all inside the app.
     func edit(_ script: Script) {
+        if script.isRequest { return editRequest(script) }
         do {
-            try script.prepareToRun()
-            SystemActions.open(script.url)
+            scriptEditor = ScriptEditorDraft(script: script, source: try script.loadSource())
+            if !isMainWindowOpen { SystemActions.showMainWindow() }
         } catch {
             alert = AlertContent(couldnt: "open \(script.filename)", error: error)
         }
+    }
+
+    /// After Save and Run in the editor: runs the script as it is now on disk.
+    func runAfterEditing(_ script: Script) {
+        reloadScripts()
+        if let current = self.script(id: script.id) { toggleRun(current) }
+    }
+
+    /// A script just created or copied: select it and open it in the editor.
+    private func showNewScript(at url: URL) {
+        reloadScripts()
+        scriptTab = .mine
+        selection = url.path
+        if let script = script(id: url.path) { edit(script) }
     }
 
     func reveal(_ script: Script) { SystemActions.reveal(script.url) }

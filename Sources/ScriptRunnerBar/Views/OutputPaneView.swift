@@ -16,7 +16,11 @@ struct OutputPaneView: View {
                     VStack(spacing: 0) {
                         RunHeaderView(tab: tab)
                         Divider()
-                        OutputTextView(tab: tab)
+                        OutputBody(tab: tab)
+                        if tab.acceptsInput {
+                            Divider()
+                            InputBar(tab: tab)
+                        }
                     }
                 } else {
                     ContentUnavailableView {
@@ -62,7 +66,11 @@ private struct RunHeaderView: View {
     /// Ticks while running, so a long run visibly isn't stuck.
     @ViewBuilder
     private var status: some View {
-        if tab.isFinished {
+        if let nextRunAt = tab.nextRunAt {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                statusLabel("\(tab.statusDescription) \u{00B7} next in \(RunDuration.string(from: max(0, nextRunAt.timeIntervalSince(context.date))))")
+            }
+        } else if tab.isFinished {
             statusLabel(tab.statusDescription)
         } else {
             TimelineView(.periodic(from: tab.startedAt, by: 1)) { context in
@@ -72,26 +80,54 @@ private struct RunHeaderView: View {
     }
 
     private func statusLabel(_ text: String) -> some View {
-        Label(text, systemImage: tab.statusSymbol)
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(tab.statusColor)
+        HStack(spacing: 6) {
+            if tab.isRepeating, tab.runNumber > 1, tab.isFinished {
+                Badge(tab.changedLines.isEmpty ? "No changes" : "\(tab.changedLines.count) changed", tint: tab.changedLines.isEmpty ? .secondary : .orange)
+                    .help("Lines that weren\u{2019}t in the previous run are highlighted")
+            }
+            Label(text, systemImage: tab.statusSymbol)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(tab.statusColor)
+        }
     }
 
     private var actions: some View {
         HStack(spacing: 2) {
-            if tab.isFinished {
+            if tab.isFinished && tab.nextRunAt == nil {
                 headerButton(.runAgain, symbol: "arrow.clockwise", enabled: model.canRunAgain(tab)) {
                     model.runAgain(tab)
                 }
             } else {
-                headerButton(title: "Stop", symbol: "stop.fill", help: "Stop this run", enabled: true) {
+                headerButton(title: "Stop", symbol: "stop.fill", help: tab.isRepeating ? "Stop this run and stop repeating" : "Stop this run", enabled: true) {
                     model.stop(tab)
                 }
             }
+            repeatMenu
+            headerButton(.findInOutput, symbol: "magnifyingglass", enabled: true) { AppAction.findInOutput.perform(in: model) }
             headerButton(.copyOutput, symbol: "doc.on.doc", enabled: true) { model.copySelectedTabOutput() }
             headerButton(.saveOutput, symbol: "square.and.arrow.down", enabled: true) { model.saveSelectedTabOutput() }
         }
         .controlSize(.small)
+    }
+
+    private var repeatMenu: some View {
+        Menu {
+            Picker("Repeat", selection: Binding(get: { tab.repeatInterval }, set: { model.setRepeat(tab, every: $0) })) {
+                Text("Run Once").tag(TimeInterval?.none)
+                ForEach(AppModel.repeatChoices, id: \.self) { seconds in
+                    Text("Every \(RunDuration.string(from: seconds))").tag(TimeInterval?.some(seconds))
+                }
+            }
+            .pickerStyle(.inline)
+            .disabled(!model.canRunAgain(tab))
+        } label: {
+            Label("Repeat", systemImage: tab.isRepeating ? "repeat.circle.fill" : "repeat")
+                .labelStyle(.iconOnly)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: 26, height: 18)
+        .help(tab.isRepeating ? "Repeating every \(RunDuration.string(from: tab.repeatInterval ?? 0)); lines that change are highlighted" : "Run this again every few seconds, highlighting what changes")
     }
 
     private func headerButton(
@@ -114,24 +150,89 @@ private struct RunHeaderView: View {
     }
 }
 
-/// Follows the bottom as output arrives, unless you've scrolled up.
-private struct OutputTextView: View {
+/// The output, with a button back to the newest line after scrolling up.
+private struct OutputBody: View {
     let tab: OutputTab
+    @AppStorage(AppSettings.fontSizeKey) private var fontSize = AppSettings.defaultFontSize
+    @State private var isAtBottom = true
+    @State private var scrollToEndRequest = 0
 
     var body: some View {
-        ScrollView {
-            Text(tab.displayText)
-                .font(.system(size: 12, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
+        OutputTextView(
+            tab: tab, pieceCount: tab.pieces.count, generation: tab.generation, changedLines: tab.changedLines,
+            fontSize: fontSize, scrollToEndRequest: scrollToEndRequest, isAtBottom: $isAtBottom
+        )
+        .overlay(alignment: .bottomTrailing) {
+            if !isAtBottom {
+                Button {
+                    scrollToEndRequest += 1
+                } label: {
+                    Label("Jump to Latest", systemImage: "arrow.down.to.line")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(.separator))
+                }
+                .buttonStyle(.plain)
+                .padding(10)
+                .transition(.opacity)
+                .help("Scroll to the newest output")
+            }
         }
-        // Bottom-anchored for scrolling only: short output still sits at the top.
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
-        .defaultScrollAnchor(.top, for: .alignment)
-        // Fresh scroll state per tab.
-        .id(tab.id)
+        .animation(.easeOut(duration: 0.15), value: isAtBottom)
+        // A new tab starts at the bottom.
+        .onChange(of: tab.id) { isAtBottom = true }
+    }
+}
+
+/// Typing for a script that reads input, as in Terminal. Return sends the line.
+private struct InputBar: View {
+    let tab: OutputTab
+    @State private var line = ""
+    @State private var isSecret = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Group {
+                if isSecret {
+                    SecureField("Hidden input, then Return", text: $line)
+                } else {
+                    TextField("Input for the script, then Return", text: $line)
+                }
+            }
+            .textFieldStyle(.plain)
+            .font(.system(.callout, design: .monospaced))
+            .focused($isFocused)
+            .onSubmit(send)
+            .accessibilityLabel("Input for \(tab.title)")
+
+            Toggle(isOn: $isSecret) {
+                Label(isSecret ? "Show Typing" : "Hide Typing", systemImage: isSecret ? "eye.slash" : "eye")
+            }
+            .toggleStyle(.button)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .help(isSecret ? "Show what you type" : "Hide what you type, for passwords")
+
+            Button("End Input") { tab.endInput() }
+                .controlSize(.small)
+                .help("Tell the script there\u{2019}s no more input, like Control-D in Terminal")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.4))
+    }
+
+    private func send() {
+        tab.send(line, isSecret: isSecret)
+        line = ""
+        isFocused = true
     }
 }
 

@@ -31,6 +31,22 @@ enum ANSIPalette {
         return container
     }
 
+    /// The same style for an AppKit text view, derived from `attributes(for:)`
+    /// so the colours are defined once.
+    static func appKitAttributes(for style: ANSIStyle, size: CGFloat) -> [NSAttributedString.Key: Any] {
+        let container = attributes(for: style)
+        var font = NSFont.monospacedSystemFont(ofSize: size, weight: style.isBold ? .bold : .regular)
+        if style.isItalic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+        var result: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: container.swiftUI.foregroundColor.map { NSColor($0) } ?? NSColor.textColor,
+        ]
+        if let background = container.swiftUI.backgroundColor { result[.backgroundColor] = NSColor(background) }
+        if style.isUnderlined { result[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        if style.isStrikethrough { result[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        return result
+    }
+
     /// On a coloured background (badges like `30;43m`), black and white mean
     /// exactly that; the adaptive variants are for text on the pane itself.
     private static func color(_ color: ANSIColor, onBackground: Bool) -> Color {

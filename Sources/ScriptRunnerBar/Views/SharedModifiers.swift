@@ -1,3 +1,4 @@
+import ScriptRunnerBarCore
 import SwiftUI
 
 extension View {
@@ -27,7 +28,8 @@ extension View {
         }
     }
 
-    /// The questions asked before running an `@confirm` script or trashing one.
+    /// The questions asked before running an `@confirm` script, or trashing a
+    /// script or deleting a request.
     func scriptConfirmations(_ model: AppModel) -> some View {
         confirmationDialog(
             "Run \u{201C}\(model.pendingRun?.script.displayName ?? "")\u{201D}?",
@@ -41,16 +43,23 @@ extension View {
             Text(pending.script.confirmationPrompt ?? "")
         }
         .confirmationDialog(
-            "Move \u{201C}\(model.scriptPendingDeletion?.displayName ?? "")\u{201D} to the Trash?",
+            deletionTitle(for: model.scriptPendingDeletion),
             isPresented: model.isPresent(\.scriptPendingDeletion),
             titleVisibility: .visible,
             presenting: model.scriptPendingDeletion
         ) { script in
-            Button("Move to Trash", role: .destructive) { model.confirmDelete(script) }
+            Button(script.isRequest ? "Delete" : "Move to Trash", role: .destructive) { model.confirmDelete(script) }
             Button("Cancel", role: .cancel) {}
         } message: { script in
-            Text("\(script.filename) can be restored from the Trash.")
+            Text(script.isRequest
+                ? "The request is removed from ScriptRunnerBar. Copy its cURL command first to keep it."
+                : "\(script.filename) can be restored from the Trash.")
         }
+    }
+
+    private func deletionTitle(for script: Script?) -> String {
+        let name = "\u{201C}\(script?.displayName ?? "")\u{201D}"
+        return script?.isRequest == true ? "Delete \(name)?" : "Move \(name) to the Trash?"
     }
 }
 

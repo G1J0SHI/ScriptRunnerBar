@@ -19,6 +19,10 @@ enum SystemActions {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
+    static func clipboardText() -> String? {
+        NSPasteboard.general.string(forType: .string)
+    }
+
     /// Finder's icon for the file, cached because lists redraw often.
     static func icon(for url: URL) -> NSImage {
         if let cached = iconCache[url.path] { return cached }
