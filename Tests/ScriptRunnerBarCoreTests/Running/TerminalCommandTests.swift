@@ -27,7 +27,6 @@ final class TerminalCommandTests: XCTestCase {
             for: Script(url: URL(fileURLWithPath: #"/tmp/we"ird\path/x.sh"#)),
             arguments: #"--name "Jo""#
         )
-        // osacompile parses without running, so no Terminal window opens.
         let output = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("srb-\(UUID().uuidString).scpt")
         defer { try? FileManager.default.removeItem(at: output) }
         let process = Process()

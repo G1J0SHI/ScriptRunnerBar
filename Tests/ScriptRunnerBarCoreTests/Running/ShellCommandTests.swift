@@ -49,7 +49,6 @@ final class ShellCommandTests: XCTestCase {
     }
 
     func testEscapesEmbeddedSingleQuote() {
-        // The POSIX close/escape/reopen dance.
         XCTAssertEqual(ShellCommand.quote("it's.sh"), "'it'\\''s.sh'")
     }
 
@@ -59,7 +58,6 @@ final class ShellCommandTests: XCTestCase {
     }
 
     func testAppendsArgumentsUnquoted() {
-        // Arguments stay raw so globs, redirects and $VARs keep working.
         let command = ShellCommand.command(forScriptAt: "/tmp/a.sh", arguments: "--flag *.json")
         XCTAssertEqual(command, "'/tmp/a.sh' --flag *.json")
     }
