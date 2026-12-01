@@ -12,7 +12,7 @@ A native macOS menu bar app to organize and run scripts and HTTP requests with a
 
 ## Install
 
-Requires macOS 15 or later.
+Requires macOS 26 or later. Building from source needs Swift 6.2 (Xcode 26 or its Command Line Tools).
 
 ```bash
 brew install G1J0SHI/tap/scriptrunnerbar
