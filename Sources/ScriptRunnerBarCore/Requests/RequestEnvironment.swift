@@ -1,13 +1,11 @@
 import Foundation
 import Security
 
-/// A named set of values for `{{placeholders}}` in requests: Local, Staging, Prod.
 public struct RequestEnvironment: Codable, Equatable, Identifiable, Sendable {
     public struct Variable: Codable, Equatable, Identifiable, Sendable {
         public let id: UUID
         public var name: String
         public var value: String
-        /// Masked in the editor. Every value is kept in the Keychain either way.
         public var isSecret: Bool
 
         public init(id: UUID = UUID(), name: String = "", value: String = "", isSecret: Bool = false) {
@@ -28,7 +26,6 @@ public struct RequestEnvironment: Codable, Equatable, Identifiable, Sendable {
         self.variables = variables
     }
 
-    /// Later definitions of a name win; blank names are ignored.
     public var values: [String: String] {
         variables.reduce(into: [:]) { values, variable in
             let name = variable.name.trimmingCharacters(in: .whitespaces)
@@ -37,24 +34,19 @@ public struct RequestEnvironment: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// `{{name}}` placeholders, with an optional default as `{{name|default}}`,
-/// filled in after the command is split into arguments, so a value can never
-/// change how the command is read.
+/// `{{name}}` or `{{name|default}}`, filled in after the command is split into arguments,
+/// so a value can never change how the command is read.
 public enum Placeholders {
     public struct Reference: Equatable, Sendable {
         public let name: String
-        /// What `{{name|default}}` uses when nothing else supplies a value.
         public let fallback: String?
-        let range: NSRange
+        let range: Range<String.Index>
     }
 
-    private static let pattern = try! NSRegularExpression(pattern: #"\{\{\s*([A-Za-z0-9_.-]+)\s*(?:\|([^{}]*))?\}\}"#)
-
     public static func references(in text: String) -> [Reference] {
-        pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
-            guard let name = Range(match.range(at: 1), in: text).map({ String(text[$0]) }) else { return nil }
-            let fallback = Range(match.range(at: 2), in: text).map { String(text[$0]) }
-            return Reference(name: name, fallback: fallback, range: match.range)
+        // Built per call, not shared as a static, because `Regex` isn't Sendable.
+        text.matches(of: /\{\{\s*([A-Za-z0-9_.\-]+)\s*(?:\|([^{}]*))?\}\}/).map { match in
+            Reference(name: String(match.1), fallback: match.2.map(String.init), range: match.range)
         }
     }
 
@@ -64,31 +56,30 @@ public enum Placeholders {
         return references(in: text).map(\.name).filter { seen.insert($0).inserted }
     }
 
-    /// Names with no default: a run needs a value for each.
     public static func requiredNames(in text: String) -> [String] {
         let optional = Set(references(in: text).filter { $0.fallback != nil }.map(\.name))
         return names(in: text).filter { !optional.contains($0) }
     }
 
     /// A value wins over a default; a name with neither is left as written.
+    /// One pass over the original text, so a value is never read as a placeholder.
     public static func fill(_ text: String, with values: [String: String]) -> String {
-        var result = text
-        for reference in references(in: text).reversed() {
-            guard let value = values[reference.name] ?? reference.fallback,
-                  let range = Range(reference.range, in: result) else { continue }
-            result.replaceSubrange(range, with: value)
+        var result = ""
+        var copied = text.startIndex
+        for reference in references(in: text) {
+            result += text[copied..<reference.range.lowerBound]
+            result += values[reference.name] ?? reference.fallback ?? String(text[reference.range])
+            copied = reference.range.upperBound
         }
-        return result
+        return result + text[copied...]
     }
 }
 
-/// Somewhere private for small secrets.
 public protocol SecretStore {
     func data(for key: String) -> Data?
     func setData(_ data: Data, for key: String) throws
 }
 
-/// The login Keychain, as generic passwords under one service.
 public struct KeychainStore: SecretStore {
     public struct Failure: LocalizedError {
         let status: OSStatus
@@ -127,12 +118,8 @@ public struct KeychainStore: SecretStore {
     }
 }
 
-/// The request environments and which one is active. The environments, values
-/// included, live in a `SecretStore` (the Keychain in the app), never in the
-/// preferences file; only the active environment's id is kept there.
-///
-/// Read lazily: an ad-hoc signed app is asked for Keychain access after each
-/// rebuild, so someone who never uses environments never sees that prompt.
+/// Environments, values included, live in the `SecretStore`, never in preferences (only the active id).
+/// Read lazily: ad-hoc signed builds re-prompt for Keychain access, so non-users never see that prompt.
 @MainActor
 public final class EnvironmentLibrary {
     private static let key = "requestEnvironments"
@@ -159,7 +146,6 @@ public final class EnvironmentLibrary {
         return environments.first { $0.id == id }
     }
 
-    /// The active environment's values, or none.
     public var activeValues: [String: String] { active?.values ?? [:] }
 
     public func activate(_ id: UUID?) {
@@ -167,8 +153,7 @@ public final class EnvironmentLibrary {
         onChange?()
     }
 
-    /// Replaces them all, as the editor saves. An active environment that was
-    /// deleted leaves none active.
+    /// Deleting the active environment leaves none active.
     public func replace(with environments: [RequestEnvironment]) throws {
         try store.setData(JSONEncoder().encode(environments), for: Self.key)
         loaded = environments

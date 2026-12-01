@@ -9,35 +9,37 @@ struct NewScriptSheet: View {
     var body: some View {
         @Bindable var model = model
 
-        VStack(alignment: .leading, spacing: 14) {
-            Text("New Script")
-                .font(.headline)
-
+        NavigationStack {
             Form {
-                Picker("Language", selection: $model.newScript.language) {
-                    ForEach(ScriptLanguage.allCases, id: \.self) { language in
-                        Text("\(language.displayName) (.\(language.primaryExtension))").tag(language)
+                Section {
+                    Picker("Language", selection: $model.newScript.language) {
+                        ForEach(ScriptLanguage.allCases, id: \.self) { language in
+                            Text("\(language.displayName) (.\(language.primaryExtension))").tag(language)
+                        }
                     }
+                    TextField("Name", text: $model.newScript.name, prompt: Text("Check Order Status (required)"))
+                        .focused($nameIsFocused)
+                    TextField("Description", text: $model.newScript.description, prompt: Text("Optional"))
+                } footer: {
+                    preview
                 }
-                TextField("Name", text: $model.newScript.name, prompt: Text("Check Order Status (required)"))
-                    .focused($nameIsFocused)
-                TextField("Description", text: $model.newScript.description, prompt: Text("Optional"))
             }
-            .formStyle(.columns)
-
-            preview
-
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Create") { model.createScript() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!model.canCreateScript)
+            .formStyle(.grouped)
+            .navigationTitle("New Script")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", role: .cancel) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Create") { model.createScript() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!model.canCreateScript)
+                }
             }
         }
-        .padding(20)
-        .frame(width: 440)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
         .onAppear { nameIsFocused = true }
     }
 
@@ -48,7 +50,7 @@ struct NewScriptSheet: View {
                 Label("\(filename) already exists in this folder.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
             } else {
-                Label("Creates \(filename) in \((model.scriptsDirectory.path as NSString).abbreviatingWithTildeInPath)",
+                Label("Creates \(filename) in \(model.scriptsDirectory.abbreviatedPath)",
                       systemImage: "doc.badge.plus")
                     .foregroundStyle(.secondary)
             }

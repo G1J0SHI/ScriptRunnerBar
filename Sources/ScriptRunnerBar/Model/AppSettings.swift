@@ -9,7 +9,6 @@ enum AppSettings {
 
     static let defaultFontSize = 12.0
     static let fontSizes = 9.0...24.0
-    /// Runs at least this long notify under the default rule.
     static let longRun: TimeInterval = 10
 
     enum NotificationRule: String, CaseIterable, Identifiable {
@@ -25,7 +24,6 @@ enum AppSettings {
         }
     }
 
-    /// Off, or how long a successful tab stays open while it isn't selected.
     static let autoCloseChoices = [0, 5, 15, 60]
 
     private static var defaults: UserDefaults { .standard }

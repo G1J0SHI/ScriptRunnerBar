@@ -1,8 +1,8 @@
 import ScriptRunnerBarCore
 import SwiftUI
 
-/// Recent and saved arguments for each script, kept across launches.
-@MainActor @Observable
+@Observable
+@MainActor
 final class ArgumentStore {
     private(set) var memory: ArgumentMemory {
         didSet { preferences.argumentMemory = memory }

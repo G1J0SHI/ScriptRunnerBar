@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Where the disk space went. These only measure: nothing here removes anything.
     static let diskUsage: [ToolboxScript] = [
         ToolboxScript(.system, "dev-caches.sh", #"""
         #!/bin/zsh

@@ -19,7 +19,6 @@ public enum ScriptCreator {
     }
 
     public static func filename(for name: String, language: ScriptLanguage) -> String? {
-        // Every run of non-alphanumerics (any script) becomes one hyphen.
         let slug = String(name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" })
             .split(separator: "-")
             .joined(separator: "-")

@@ -18,7 +18,6 @@ struct OutputPaneView: View {
                         Divider()
                         OutputBody(tab: tab)
                         if tab.acceptsInput {
-                            Divider()
                             InputBar(tab: tab)
                         }
                     }
@@ -40,12 +39,13 @@ struct OutputPaneView: View {
 private struct RunHeaderView: View {
     let tab: OutputTab
     @Environment(AppModel.self) private var model
+    @State private var isChoosingRepeat = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(tab.command)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.subheadline.monospaced())
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
@@ -60,10 +60,8 @@ private struct RunHeaderView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4))
     }
 
-    /// Ticks while running, so a long run visibly isn't stuck.
     @ViewBuilder
     private var status: some View {
         if let nextRunAt = tab.nextRunAt {
@@ -81,7 +79,7 @@ private struct RunHeaderView: View {
 
     private func statusLabel(_ text: String) -> some View {
         HStack(spacing: 6) {
-            if tab.isRepeating, tab.runNumber > 1, tab.isFinished {
+            if tab.runNumber > 1, tab.isFinished {
                 Badge(tab.changedLines.isEmpty ? "No changes" : "\(tab.changedLines.count) changed", tint: tab.changedLines.isEmpty ? .secondary : .orange)
                     .help("Lines that weren\u{2019}t in the previous run are highlighted")
             }
@@ -92,42 +90,55 @@ private struct RunHeaderView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 2) {
-            if tab.isFinished && tab.nextRunAt == nil {
-                headerButton(.runAgain, symbol: "arrow.clockwise", enabled: model.canRunAgain(tab)) {
-                    model.runAgain(tab)
+        GlassEffectContainer(spacing: 6) {
+            HStack(spacing: 6) {
+                if tab.isFinished, tab.nextRunAt == nil {
+                    headerButton(.runAgain, symbol: "arrow.clockwise", enabled: model.canRunAgain(tab)) {
+                        model.runAgain(tab)
+                    }
+                } else {
+                    headerButton(
+                        title: "Stop", symbol: "stop.fill",
+                        help: tab.isRepeating ? "Stop this run and stop repeating" : "Stop this run", enabled: true
+                    ) {
+                        model.stop(tab)
+                    }
                 }
-            } else {
-                headerButton(title: "Stop", symbol: "stop.fill", help: tab.isRepeating ? "Stop this run and stop repeating" : "Stop this run", enabled: true) {
-                    model.stop(tab)
-                }
+                repeatButton
+                headerButton(.findInOutput, symbol: "magnifyingglass", enabled: true) { AppAction.findInOutput.perform(in: model) }
+                headerButton(.copyOutput, symbol: "doc.on.doc", enabled: true) { model.copySelectedTabOutput() }
+                headerButton(.saveOutput, symbol: "square.and.arrow.down", enabled: true) { model.saveSelectedTabOutput() }
             }
-            repeatMenu
-            headerButton(.findInOutput, symbol: "magnifyingglass", enabled: true) { AppAction.findInOutput.perform(in: model) }
-            headerButton(.copyOutput, symbol: "doc.on.doc", enabled: true) { model.copySelectedTabOutput() }
-            headerButton(.saveOutput, symbol: "square.and.arrow.down", enabled: true) { model.saveSelectedTabOutput() }
         }
+        .buttonStyle(.glass)
         .controlSize(.small)
     }
 
-    private var repeatMenu: some View {
-        Menu {
-            Picker("Repeat", selection: Binding(get: { tab.repeatInterval }, set: { model.setRepeat(tab, every: $0) })) {
-                Text("Run Once").tag(TimeInterval?.none)
-                ForEach(AppModel.repeatChoices, id: \.self) { seconds in
-                    Text("Every \(RunDuration.string(from: seconds))").tag(TimeInterval?.some(seconds))
+    private var repeatButton: some View {
+        headerButton(
+            title: "Repeat",
+            symbol: tab.isRepeating ? "repeat.circle.fill" : "repeat",
+            help: tab.isRepeating
+                ? "Repeating every \(RunDuration.string(from: tab.repeatInterval ?? 0)); lines that change are highlighted"
+                : "Run this again every few seconds, highlighting what changes",
+            enabled: true
+        ) { isChoosingRepeat = true }
+            // A Button + popover, not a Menu: AppKit draws a Menu's label at its own size.
+            .popover(isPresented: $isChoosingRepeat, arrowEdge: .bottom) {
+                Picker("Repeat", selection: Binding(get: { tab.repeatInterval }, set: { interval in
+                    model.setRepeat(tab, every: interval)
+                    isChoosingRepeat = false
+                })) {
+                    Text("Run Once").tag(TimeInterval?.none)
+                    ForEach(AppModel.repeatChoices, id: \.self) { seconds in
+                        Text("Every \(RunDuration.string(from: seconds))").tag(TimeInterval?.some(seconds))
+                    }
                 }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                .disabled(!model.canRunAgain(tab))
+                .padding(14)
             }
-            .pickerStyle(.inline)
-            .disabled(!model.canRunAgain(tab))
-        } label: {
-            Label("Repeat", systemImage: tab.isRepeating ? "repeat.circle.fill" : "repeat")
-                .labelStyle(.iconOnly)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .frame(width: 26, height: 18)
-        .help(tab.isRepeating ? "Repeating every \(RunDuration.string(from: tab.repeatInterval ?? 0)); lines that change are highlighted" : "Run this again every few seconds, highlighting what changes")
     }
 
     private func headerButton(
@@ -140,17 +151,13 @@ private struct RunHeaderView: View {
         title: String, symbol: String, help: String, enabled: Bool, perform: @escaping () -> Void
     ) -> some View {
         Button(action: perform) {
-            Label(title, systemImage: symbol)
-                .labelStyle(.iconOnly)
-                .frame(width: 22, height: 18)
+            IconLabel(title, systemImage: symbol)
         }
-        .buttonStyle(.borderless)
         .disabled(!enabled)
         .help(help)
     }
 }
 
-/// The output, with a button back to the newest line after scrolling up.
 private struct OutputBody: View {
     let tab: OutputTab
     @AppStorage(AppSettings.fontSizeKey) private var fontSize = AppSettings.defaultFontSize
@@ -169,24 +176,19 @@ private struct OutputBody: View {
                 } label: {
                     Label("Jump to Latest", systemImage: "arrow.down.to.line")
                         .font(.caption.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.regularMaterial, in: Capsule())
-                        .overlay(Capsule().strokeBorder(.separator))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .controlSize(.small)
                 .padding(10)
                 .transition(.opacity)
                 .help("Scroll to the newest output")
             }
         }
         .animation(.easeOut(duration: 0.15), value: isAtBottom)
-        // A new tab starts at the bottom.
         .onChange(of: tab.id) { isAtBottom = true }
     }
 }
 
-/// Typing for a script that reads input, as in Terminal. Return sends the line.
 private struct InputBar: View {
     let tab: OutputTab
     @State private var line = ""
@@ -213,20 +215,21 @@ private struct InputBar: View {
             .accessibilityLabel("Input for \(tab.title)")
 
             Toggle(isOn: $isSecret) {
-                Label(isSecret ? "Show Typing" : "Hide Typing", systemImage: isSecret ? "eye.slash" : "eye")
+                IconLabel(isSecret ? "Show Typing" : "Hide Typing", systemImage: isSecret ? "eye.slash" : "eye")
             }
             .toggleStyle(.button)
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
+            .buttonStyle(.glass)
             .help(isSecret ? "Show what you type" : "Hide what you type, for passwords")
 
             Button("End Input") { tab.endInput() }
-                .controlSize(.small)
+                .buttonStyle(.glass)
                 .help("Tell the script there\u{2019}s no more input, like Control-D in Terminal")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(.quaternary.opacity(0.4))
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .floatingGlass()
+        .padding(8)
     }
 
     private func send() {
@@ -241,14 +244,16 @@ private struct TabBarView: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
-                ForEach(model.tabs) { tab in
-                    TabItemView(tab: tab, isSelected: tab.id == model.selectedTab?.id)
+            GlassEffectContainer(spacing: 4) {
+                HStack(spacing: 4) {
+                    ForEach(model.tabs) { tab in
+                        TabItemView(tab: tab, isSelected: tab.id == model.selectedTab?.id)
+                    }
                 }
             }
             .padding(.horizontal, 8)
         }
-        .frame(height: 30)
+        .frame(height: 38)
     }
 }
 
@@ -262,31 +267,28 @@ private struct TabItemView: View {
             // Hidden from VoiceOver: the button's label already says the status.
             Image(systemName: tab.statusSymbol)
                 .foregroundStyle(tab.statusColor)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .frame(width: 12, height: 12)
                 .accessibilityHidden(true)
 
             Button(tab.title) { model.select(tab) }
                 .buttonStyle(.plain)
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .help("\(tab.title) \u{2014} \(tab.statusDescription)")
                 .accessibilityLabel(tab.accessibilityTitle)
 
             Button { model.close(tab) } label: {
                 Label("Close \(tab.title)", systemImage: "xmark")
                     .labelStyle(.iconOnly)
-                    .font(.system(size: 9, weight: .medium))
+                    .font(.caption2.weight(.medium))
             }
             .buttonStyle(.plain)
             .frame(width: 14)
             .help("Close tab")
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 6)
-        .padding(.vertical, 3)
-        .background(
-            isSelected ? Color.accentColor.opacity(0.25) : .clear,
-            in: RoundedRectangle(cornerRadius: 6)
-        )
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
+        .padding(.vertical, 5)
+        .glassEffect(isSelected ? .regular.tint(.accentColor.opacity(0.3)).interactive() : .identity, in: .capsule)
     }
 }

@@ -1,7 +1,6 @@
 import Foundation
 
 public enum ANSIColor: Equatable, Sendable {
-    /// 0-7 standard, 8-15 bright, 16-255 the xterm 256-colour palette.
     case palette(UInt8)
     case rgb(red: UInt8, green: UInt8, blue: UInt8)
 }
@@ -29,13 +28,10 @@ public struct StyledText: Equatable, Sendable {
     }
 }
 
-/// Splits terminal output into styled runs. SGR sequences (colours, bold...)
-/// set the style; every other escape sequence (cursor moves, titles, links)
-/// is dropped. The style, and a sequence cut off at the end of a chunk, carry
-/// over to the next chunk.
+/// SGR sequences (colours, bold...) set the style; every other escape sequence is dropped.
+/// The style, and a sequence cut off at the end of a chunk, carry over to the next chunk.
 struct ANSIParser {
     private static let escape: Unicode.Scalar = "\u{1B}"
-    /// An unterminated sequence longer than this is garbage, not a split read.
     private static let maxPendingLength = 256
 
     private var style = ANSIStyle.plain
@@ -75,7 +71,7 @@ struct ANSIParser {
                     pending = rest
                     break
                 }
-                index = scalars.index(after: index)  // drop the lone ESC, keep the text
+                index = scalars.index(after: index) // drop the lone ESC, keep the text
                 continue
             }
             if let codes = sequence.sgrCodes {

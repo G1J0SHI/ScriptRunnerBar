@@ -49,7 +49,9 @@ struct AppCommands: Commands {
             Divider()
         }
 
-        CommandGroup(replacing: .help) {}
+        CommandGroup(replacing: .help) {
+            Button("Set Up ScriptRunnerBar\u{2026}") { model.showOnboarding() }
+        }
 
         CommandMenu("Run") {
             ActionButton(action: .runAgain, model: model)

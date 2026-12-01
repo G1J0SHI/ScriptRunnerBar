@@ -46,7 +46,6 @@ final class ScriptDiscoveryTests: XCTestCase {
     }
 
     func testAnExecutableFileWithoutAShebangIsStillListed() throws {
-        // zsh runs it itself, as it would typed into Terminal.
         try fixture.makeFile("bare", contents: "curl example.com")
 
         let script = try XCTUnwrap(ScriptDiscovery.discoverScripts(in: directory).first)

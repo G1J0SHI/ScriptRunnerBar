@@ -20,13 +20,11 @@ extension ToolboxCategory {
 }
 
 extension ScriptSection {
-    /// "Built-in · Git" for a Toolbox folder, the folder path otherwise.
     var displayTitle: String? {
         toolboxCategory.map { "Built-in \u{00B7} \($0.title)" } ?? title
     }
 }
 
-/// The row icon for a built-in: its category symbol on a tinted tile.
 struct BuiltInIcon: View {
     let category: ToolboxCategory
     var size: CGFloat = 28
@@ -41,7 +39,6 @@ struct BuiltInIcon: View {
     }
 }
 
-/// A small capsule label: "Built-in", "Running"...
 struct Badge: View {
     private let text: String
     private let tint: Color

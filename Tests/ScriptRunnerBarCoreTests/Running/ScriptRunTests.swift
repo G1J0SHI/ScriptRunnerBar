@@ -16,7 +16,6 @@ final class ScriptRunTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// Runs to completion and returns the collected output plus the outcome.
     private func execute(
         _ script: Script,
         arguments: String = "",
@@ -39,7 +38,7 @@ final class ScriptRunTests: XCTestCase {
         try run.start()
         wait(for: [finished], timeout: timeout)
 
-        return (output, try XCTUnwrap(outcome))
+        return try (output, XCTUnwrap(outcome))
     }
 
     func testCapturesStandardOutput() throws {
@@ -80,7 +79,6 @@ final class ScriptRunTests: XCTestCase {
     }
 
     func testRunsAnExecutableFileWithoutAShebangAsAPlainShellScript() throws {
-        // No shebang: zsh hands the file to sh, so zsh-only syntax isn't available.
         let script = try fixture.makeScript("bare", "printf 'one\\ntwo\\n'\nprint zsh-only-builtin")
         let result = try execute(script)
 
@@ -89,7 +87,6 @@ final class ScriptRunTests: XCTestCase {
     }
 
     func testDeliversColoursAsStyledRuns() throws {
-        // Raw escapes, plus tput, which needs TERM (a GUI app has none of its own).
         let script = try fixture.makeScript("colour.sh", """
         #!/bin/zsh
         printf '\\033[1;31mred\\033[0m plain\\n'
@@ -127,14 +124,11 @@ final class ScriptRunTests: XCTestCase {
     }
 
     func testCapturesFinalOutputOfAFastScript() throws {
-        // Guards the drain-on-exit path: without it the last write is lost.
         let script = try fixture.makeScript("quick.sh", "#!/bin/zsh\nprintf 'last line'")
         XCTAssertTrue(try execute(script).output.contains("last line"))
     }
 
     func testKeepsACharacterSplitAcrossTwoReads() throws {
-        // "é" is two bytes (C3 A9). The pause makes the pipe deliver them as
-        // separate reads; decoding each read on its own drops both halves.
         let script = try fixture.makeScript(
             "split.sh",
             "#!/bin/zsh\nprintf 'caf\\xc3'\nsleep 0.3\nprintf '\\xa9 ok\\n'"
@@ -143,7 +137,6 @@ final class ScriptRunTests: XCTestCase {
     }
 
     func testKeepsOutputContainingInvalidUTF8() throws {
-        // One bad byte must not silently swallow the whole line around it.
         let script = try fixture.makeScript("latin1.sh", "#!/bin/zsh\nprintf 'before \\xff after\\n'")
         let output = try execute(script).output
 
@@ -152,8 +145,6 @@ final class ScriptRunTests: XCTestCase {
     }
 
     func testScriptsCanFindHomebrewTools() throws {
-        // A Finder-launched app inherits a bare PATH, so `brew`, `jq`, `node`
-        // all fail with "command not found" unless the run adds these.
         let script = try fixture.makeScript("path.sh", "#!/bin/zsh\necho \"$PATH\"")
         let output = try execute(script).output
 
@@ -164,7 +155,6 @@ final class ScriptRunTests: XCTestCase {
         let script = try fixture.makeScript("pwd.sh", "#!/bin/zsh\npwd")
         let output = try execute(script).output
 
-        // Resolve both sides: /tmp is a symlink to /private/tmp on macOS.
         let expected = directory.resolvingSymlinksInPath().path
         XCTAssertTrue(output.contains(expected), "Expected \(expected) in: \(output)")
     }
@@ -195,7 +185,6 @@ final class ScriptRunTests: XCTestCase {
         try run.start()
         wait(for: [finished], timeout: 10)
 
-        // Let any stray duplicate callback land before asserting.
         let settle = expectation(description: "settle")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { settle.fulfill() }
         wait(for: [settle], timeout: 2)

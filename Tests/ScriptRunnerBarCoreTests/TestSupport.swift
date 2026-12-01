@@ -1,9 +1,8 @@
 @testable import ScriptRunnerBarCore
 import XCTest
 
-/// A throwaway folder for tests that touch the real filesystem or spawn real
-/// processes: executable bits, FSEvents and `Process` are what can break, and
-/// a mock would verify none of it.
+/// A real throwaway folder: executable bits, FSEvents and `Process` are what can
+/// break, and a mock would verify none of it.
 final class ScriptFixture {
     let directory: URL
 
@@ -28,7 +27,7 @@ final class ScriptFixture {
 
     @discardableResult
     func makeScript(_ name: String, _ body: String) throws -> Script {
-        Script(url: try makeFile(name, contents: body))
+        try Script(url: makeFile(name, contents: body))
     }
 }
 
@@ -41,16 +40,14 @@ struct FinishedRun {
     let outcome: RunOutcome?
 }
 
+@MainActor
 extension XCTestCase {
-    /// Runs `script` the way the app does, through a `RunCoordinator`, and
-    /// waits for it. Generous timeout: only a hung script should fail, not a busy laptop.
-    @MainActor
+    /// Generous timeout: only a hung script should fail, not a busy laptop.
     func runToCompletion(_ script: Script, arguments: String = "", timeout: TimeInterval = 30) throws -> FinishedRun {
         let finished = expectation(description: "\(script.displayName) finished")
         var output = ""
         var outcome: RunOutcome?
 
-        // Kept alive until the run ends: a coordinator that goes away stops its run.
         let coordinator = RunCoordinator()
         try coordinator.start(
             script,

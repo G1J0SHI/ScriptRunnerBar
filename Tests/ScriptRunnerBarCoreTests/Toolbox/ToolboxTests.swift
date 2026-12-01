@@ -102,9 +102,6 @@ final class ToolboxTests: XCTestCase {
         }
     }
 
-    /// One look everywhere: every built-in opens with the shared title, named as
-    /// in its header, and none brings private colours that would drift from the
-    /// shared palette.
     func testEveryBuiltInSharesTheSameLook() {
         for script in Toolbox.scripts {
             let title = script.filename.hasSuffix(".py") ? "header(\"\(script.name)\")" : "header \"\(script.name)\""
@@ -115,17 +112,13 @@ final class ToolboxTests: XCTestCase {
         }
     }
 
-    /// Built-ins inspect, convert and generate. None deletes the user's files,
-    /// branches, caches or containers, and none needs a "are you sure" prompt.
-    /// The only `rm` allowed removes the script's own temp files and the data
-    /// Clipboard History itself keeps.
+    /// The only `rm` allowed removes a script's own temp files and Clipboard History's own data.
     func testNoBuiltInDeletesAnythingOfTheUsers() {
         let banned = ["--delete", "@confirm", "branch -D", "branch -d ", "system prune", "simctl delete",
                       "simctl erase", "empty trash", "brew cleanup", "brew autoremove", "brew upgrade", "sudo "]
         let ownFiles = ["$probes", "$log", "$du_dir", "$target", "$payload", "$PLIST", "$DATA", "$reply"]
         for script in Toolbox.scripts {
             for word in banned where script.contents.contains(word) {
-                // Tips may name a command for the user to run themselves.
                 let usedAsAdvice = script.contents.components(separatedBy: "\n").filter { $0.contains(word) }
                     .allSatisfy { $0.contains("footer") || $0.contains("# @") }
                 XCTAssertTrue(usedAsAdvice, "\(script.filename) uses \"\(word)\"")
@@ -136,14 +129,11 @@ final class ToolboxTests: XCTestCase {
         }
     }
 
-    /// Xcode's tools aren't on every Mac: a script that needs one says so plainly,
-    /// and only the scripts that need it check for it.
     func testXcodeToolChecksSitOnExactlyTheScriptsThatUseThem() {
         let usage = ["simctl": "xcrun simctl", "xcodebuild": "xcodebuild -"]
         for script in Toolbox.scripts {
             for (tool, call) in usage {
                 let checks = script.contents.contains("need_dev_tool \(tool)")
-                // Report-style scripts look before using instead of stopping.
                 let looks = script.contents.contains("xcrun --find \(tool)")
                 let uses = script.contents.contains(call)
                 if checks { XCTAssertTrue(uses, "\(script.filename) checks for \(tool) but never uses it") }
@@ -223,13 +213,30 @@ final class ToolboxTests: XCTestCase {
         XCTAssertFalse(discovered[0].isBuiltIn, "once copied, it's the user's own")
     }
 
-    func testCopyNeverOverwritesAnExistingFile() throws {
+    func testCopyingAgainMakesACopyRatherThanOverwriting() throws {
         let folder = try ScriptFixture()
         let tool = try XCTUnwrap(Toolbox.scripts.first)
         let existing = try folder.makeFile(tool.filename, contents: "#!/bin/zsh\necho mine")
 
-        XCTAssertThrowsError(try Toolbox.copy(tool, to: folder.directory))
+        let url = try Toolbox.copy(tool, to: folder.directory)
+
+        let name = existing.deletingPathExtension().lastPathComponent
+        XCTAssertEqual(url.lastPathComponent, "\(name) copy.\(existing.pathExtension)")
         XCTAssertEqual(try String(contentsOf: existing, encoding: .utf8), "#!/bin/zsh\necho mine")
+    }
+
+    func testDuplicateNamesCopiesAsFinderDoesAndKeepsThemRunnable() throws {
+        let folder = try ScriptFixture()
+        let original = try folder.makeScript("deploy.sh", "#!/bin/zsh\necho hi").url
+        let noExtension = try folder.makeScript("tidy", "#!/bin/zsh\necho hi").url
+
+        let first = try ScriptFile.duplicate(original)
+        let second = try ScriptFile.duplicate(original)
+
+        XCTAssertEqual(first.lastPathComponent, "deploy copy.sh")
+        XCTAssertEqual(second.lastPathComponent, "deploy copy 2.sh")
+        XCTAssertEqual(try ScriptFile.duplicate(noExtension).lastPathComponent, "tidy copy")
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: second.path))
     }
 
     // MARK: - Helpers
@@ -242,7 +249,7 @@ final class ToolboxTests: XCTestCase {
         process.standardOutput = pipe
         process.standardError = pipe
         try process.run()
-        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let output = try String(decoding: pipe.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
         process.waitUntilExit()
         return (process.terminationStatus, output)
     }

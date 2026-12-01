@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Every action with a shortcut, defined once, so the menus, toolbar and
 /// tooltips can't disagree on titles, keys or enabled states.
+@MainActor
 enum AppAction: CaseIterable {
     case showMyScripts, showBuiltIns, showRequests, newScript, newRequest, openToolbox, chooseFolder, revealFolder, refresh, find, toggleFavorite, stopAll
     case runAgain, copyOutput, saveOutput, clearOutput, nextTab, previousTab, closeTab, closeFinishedTabs
@@ -76,7 +77,6 @@ enum AppAction: CaseIterable {
         KeyboardShortcut(key, modifiers: modifiers)
     }
 
-    /// e.g. "Refresh (\u{2318}R)", modifiers in Apple's canonical order.
     var tooltip: String {
         let symbols: [(EventModifiers, String)] = [
             (.control, "\u{2303}"), (.option, "\u{2325}"), (.shift, "\u{21E7}"), (.command, "\u{2318}"),
@@ -87,7 +87,6 @@ enum AppAction: CaseIterable {
         return "\(name) (\(shortcutText))"
     }
 
-    @MainActor
     func isEnabled(in model: AppModel) -> Bool {
         switch self {
         case .stopAll: model.hasRunningScripts
@@ -108,7 +107,6 @@ enum AppAction: CaseIterable {
         }
     }
 
-    @MainActor
     func perform(in model: AppModel) {
         switch self {
         case .showMyScripts: model.scriptTab = .mine

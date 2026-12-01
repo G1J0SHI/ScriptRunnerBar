@@ -1,8 +1,12 @@
 import ScriptRunnerBarCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension View {
-    /// The folder chooser, shared by the window and Settings.
+    func floatingGlass(cornerRadius: CGFloat = 14) -> some View {
+        glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+    }
+
     func scriptsFolderPicker(isPresented: Binding<Bool>, model: AppModel) -> some View {
         fileImporter(isPresented: isPresented, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { model.setScriptsDirectory(url) }
@@ -12,7 +16,6 @@ extension View {
         .fileDialogConfirmationLabel("Choose")
     }
 
-    /// Presents `model.alert`.
     func appAlert(_ model: AppModel) -> some View {
         alert(
             model.alert?.title ?? "",
@@ -28,8 +31,6 @@ extension View {
         }
     }
 
-    /// The questions asked before running an `@confirm` script, or trashing a
-    /// script or deleting a request.
     func scriptConfirmations(_ model: AppModel) -> some View {
         confirmationDialog(
             "Run \u{201C}\(model.pendingRun?.script.displayName ?? "")\u{201D}?",
@@ -65,10 +66,29 @@ extension View {
 
 extension AppModel {
     /// True while the optional holds something; dismissing clears it.
-    func isPresent<Value>(_ keyPath: ReferenceWritableKeyPath<AppModel, Value?>) -> Binding<Bool> {
+    func isPresent(_ keyPath: ReferenceWritableKeyPath<AppModel, (some Any)?>) -> Binding<Bool> {
         Binding(
             get: { self[keyPath: keyPath] != nil },
             set: { if !$0 { self[keyPath: keyPath] = nil } }
         )
+    }
+}
+
+/// Every icon-only button's label: a fixed square, so buttons match in size and
+/// line up across rows whatever their symbol's natural width.
+struct IconLabel: View {
+    let title: String
+    let systemImage: String
+
+    init(_ title: String, systemImage: String) {
+        self.title = title
+        self.systemImage = systemImage
+    }
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .labelStyle(.iconOnly)
+            .frame(width: 20, height: 20)
+            .contentShape(.rect)
     }
 }

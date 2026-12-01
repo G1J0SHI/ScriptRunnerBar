@@ -2,9 +2,8 @@ import AppKit
 import ScriptRunnerBarCore
 import SwiftUI
 
-/// Terminal styles as text attributes. The 16 basic colours have light and
-/// dark variants so each stays readable on the output pane; 256-colour and
-/// RGB values are used as given.
+/// The 16 basic colours have light and dark variants so each stays readable
+/// on the output pane; 256-colour and RGB values are used as given.
 enum ANSIPalette {
     static func attributes(for style: ANSIStyle) -> AttributeContainer {
         var container = AttributeContainer()
@@ -80,8 +79,6 @@ enum ANSIPalette {
         }
     }
 
-    /// Black, red, green, yellow, blue, magenta, cyan, white, then the bright
-    /// eight: light-appearance (mid-tone) and dark-appearance (bright) variants.
     private typealias RGB = (UInt8, UInt8, UInt8)
     private static let basicRGB: [(light: RGB, dark: RGB)] = [
         ((0, 0, 0), (110, 110, 110)),

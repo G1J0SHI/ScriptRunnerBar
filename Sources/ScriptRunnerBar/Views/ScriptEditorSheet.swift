@@ -1,7 +1,6 @@
 import ScriptRunnerBarCore
 import SwiftUI
 
-/// A script's source: editable for your own scripts, read-only for built-ins.
 struct ScriptEditorSheet: View {
     private enum AfterSaving { case stay, close, run }
 
@@ -11,13 +10,11 @@ struct ScriptEditorSheet: View {
     @AppStorage(AppSettings.fontSizeKey) private var fontSize = AppSettings.defaultFontSize
 
     @State private var text: String
-    /// What's on disk as far as this sheet knows; "unsaved" means different from this.
     @State private var savedText: String
     @State private var loadedAt: Date?
     @State private var saveError: String?
     @State private var isAskingToOverwrite = false
     @State private var isAskingToDiscard = false
-    /// What to do once an overwrite is confirmed.
     @State private var pendingAfterSaving = AfterSaving.stay
 
     init(draft: ScriptEditorDraft) {
@@ -70,16 +67,16 @@ struct ScriptEditorSheet: View {
                     if isReadOnly { Badge("Read-only", tint: .secondary) }
                     if isDirty { Badge("Edited", tint: .orange) }
                 }
-                Text(isReadOnly ? "Built-in \u{00B7} \(script.filename)" : (script.url.path as NSString).abbreviatingWithTildeInPath)
+                Text(isReadOnly ? "Built-in \u{00B7} \(script.filename)" : script.url.abbreviatedPath)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             Spacer()
-            Button { AppSettings.adjustFontSize(by: -1) } label: { Label("Smaller Text", systemImage: "textformat.size.smaller").labelStyle(.iconOnly) }
+            Button { AppSettings.adjustFontSize(by: -1) } label: { IconLabel("Smaller Text", systemImage: "textformat.size.smaller") }
                 .help("Smaller text")
-            Button { AppSettings.adjustFontSize(by: 1) } label: { Label("Bigger Text", systemImage: "textformat.size.larger").labelStyle(.iconOnly) }
+            Button { AppSettings.adjustFontSize(by: 1) } label: { IconLabel("Bigger Text", systemImage: "textformat.size.larger") }
                 .help("Bigger text")
         }
         .buttonStyle(.borderless)

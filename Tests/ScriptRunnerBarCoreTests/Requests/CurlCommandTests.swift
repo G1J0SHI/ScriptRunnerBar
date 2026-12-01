@@ -28,7 +28,6 @@ final class ShellWordsTests: XCTestCase {
         XCTAssertEqual(try ShellWords.split("a#b"), ["a#b"], "# only starts a comment at the start of a word")
     }
 
-    /// Chrome's "Copy as cURL" uses $'…' for bodies with quotes or newlines.
     func testAnsiCQuotingFromChrome() throws {
         XCTAssertEqual(try ShellWords.split(#"$'{"a":"it\'s"}\n' $'\x41\u00e9\101\t'"#), [#"{"a":"it's"}"# + "\n", "A\u{e9}A\t"])
     }
@@ -80,7 +79,8 @@ final class CurlCommandTests: XCTestCase {
     }
 
     func testURLsWithoutASchemeAndFromTheUrlOption() throws {
-        XCTAssertEqual(try CurlCommand(parsing: "curl localhost:3000/api/health").summary, "GET localhost:3000/api/health", "the port stays: it tells local servers apart")
+        XCTAssertEqual(try CurlCommand(parsing: "curl localhost:3000/api/health").summary, "GET localhost:3000/api/health",
+                       "the port stays: it tells local servers apart")
         XCTAssertEqual(try CurlCommand(parsing: "curl 'x.dev/items/{{1}}'").summary, "GET x.dev/items/{{1}}", "placeholders read as typed")
         XCTAssertEqual(try CurlCommand(parsing: "curl --url https://x.dev/a -s").url, "https://x.dev/a")
         XCTAssertEqual(try CurlCommand(parsing: "$ curl https://x.dev").url, "https://x.dev", "a pasted prompt is ignored")
@@ -109,7 +109,6 @@ final class CurlCommandTests: XCTestCase {
         XCTAssertNotNil(CurlCommand.ParseError.severalURLs("a", "b").errorDescription?.contains("quotes"))
     }
 
-    /// The app shows the response itself, so options that would redirect or hide it are dropped.
     func testRunArgumentsDropOnlyTheOptionsThatTakeOverTheOutput() throws {
         let curl = try CurlCommand(parsing: "curl -sSLo out.json -w '%{http_code}' -i --fail -H 'A: b' -D h.txt -k https://x.dev -v")
         XCTAssertEqual(curl.runArguments, ["-L", "-H", "A: b", "-k", "https://x.dev", "-v"])
@@ -170,7 +169,6 @@ final class RequestLibraryTests: XCTestCase {
         XCTAssertTrue(script.url.path.hasPrefix(cache.directory.path), "only ever written to the cache")
     }
 
-    /// The pasted arguments reach curl exactly, quoted so the shell expands nothing in them.
     func testTheCommandQuotesEveryPastedArgument() {
         let request = SavedRequest(name: "It's", command: "curl -H 'X: $(rm -rf ~)' 'https://x.dev/?a=1&b=$HOME'")
         let script = Script(request: request, cachedIn: URL(fileURLWithPath: "/tmp/cache"))

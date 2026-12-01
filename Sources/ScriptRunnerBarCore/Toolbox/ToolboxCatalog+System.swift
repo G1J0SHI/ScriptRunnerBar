@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// How this Mac is doing, what fills it up, and the settings worth a shortcut.
     static let system: [ToolboxScript] = [
         ToolboxScript(.system, "mac-health.sh", #"""
         #!/bin/zsh

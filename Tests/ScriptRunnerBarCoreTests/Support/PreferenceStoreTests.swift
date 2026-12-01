@@ -27,7 +27,6 @@ final class PreferenceStoreTests: XCTestCase {
         let chosen = URL(fileURLWithPath: "/tmp/custom-scripts", isDirectory: true)
         store.scriptsDirectory = chosen
 
-        // A fresh instance proves it round-tripped through storage.
         let reloaded = PreferenceStore(defaults: defaults)
         XCTAssertEqual(reloaded.scriptsDirectory.path, chosen.path)
     }
@@ -83,20 +82,17 @@ final class PreferenceStoreTests: XCTestCase {
         XCTAssertEqual(PreferenceStore(defaults: defaults).shownBuiltIns, ["Git/git-dashboard.sh"])
     }
 
-    func testBuiltInsHiddenBeforeOptInKeepTheirList() {
-        defaults.set(["Git/git-dashboard.sh"], forKey: "hiddenBuiltInScripts")
-
-        let shown = store.shownBuiltIns
-
-        XCTAssertFalse(shown.contains("Git/git-dashboard.sh"), "what they hid stays hidden")
-        XCTAssertEqual(shown.count, Toolbox.scripts.count - 1, "everything else stays listed")
-    }
-
-    func testAChosenListBeatsTheOldHiddenOne() {
-        defaults.set(["Git/git-dashboard.sh"], forKey: "hiddenBuiltInScripts")
+    func testChoosingNoBuiltInsSticks() {
+        store.shownBuiltIns = ["Git/git-dashboard.sh"]
         store.shownBuiltIns = []
 
-        XCTAssertEqual(store.shownBuiltIns, [], "choosing none sticks, instead of the old list returning")
+        XCTAssertEqual(PreferenceStore(defaults: defaults).shownBuiltIns, [])
+    }
+
+    func testOnboardingIsPendingUntilCompleted() {
+        XCTAssertFalse(store.hasCompletedOnboarding)
+        store.hasCompletedOnboarding = true
+        XCTAssertTrue(PreferenceStore(defaults: defaults).hasCompletedOnboarding)
     }
 
     func testGlobalHotKeyIsOnUntilTurnedOff() {

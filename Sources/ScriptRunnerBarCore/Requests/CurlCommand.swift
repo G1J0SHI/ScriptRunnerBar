@@ -1,8 +1,7 @@
 import Foundation
 
-/// A pasted `curl …` command: the exact arguments curl will get, plus what the
-/// app shows about it (method, URL, headers, body). Nothing is ever run through
-/// a shell; see `ShellWords`.
+/// The exact arguments curl will get, plus what the app shows about them.
+/// Nothing is ever run through a shell; see `ShellWords`.
 public struct CurlCommand: Equatable, Sendable {
     public struct Header: Equatable, Sendable {
         public let name: String
@@ -22,28 +21,26 @@ public struct CurlCommand: Equatable, Sendable {
             switch self {
             case .empty:
                 "Paste a curl command."
-            case let .notCurl(first):
+            case .notCurl(let first):
                 "This starts with \u{201C}\(first)\u{201D}, not curl."
             case .noURL:
                 "There\u{2019}s no URL in this command."
-            case let .severalURLs(first, second):
+            case .severalURLs(let first, let second):
                 "Two URLs: \u{201C}\(first)\u{201D} and \u{201C}\(second)\u{201D}. A value with spaces needs quotes around it."
-            case let .missingValue(option):
+            case .missingValue(let option):
                 "\(option) needs a value after it."
             case .unterminatedQuote:
                 "A quote isn\u{2019}t closed."
-            case let .unsupported(syntax):
+            case .unsupported(let syntax):
                 "\(syntax) would run more than curl. Keep just the curl command; JSON responses are formatted for you."
             }
         }
     }
 
-    /// Everything after `curl`, as the shell would hand it over.
     public let arguments: [String]
     public let url: String
     public let method: String
     public let headers: [Header]
-    /// What's sent as the body, for display: data values joined as curl joins them.
     public let body: String?
 
     public init(parsing text: String) throws(ParseError) {
@@ -56,7 +53,6 @@ public struct CurlCommand: Equatable, Sendable {
             throw .unterminatedQuote
         }
 
-        // Tolerate a pasted prompt: "$ curl …".
         let command = words.first == "$" ? Array(words.dropFirst()) : words
         guard let program = command.first else { throw .empty }
         guard program == "curl" || program.hasSuffix("/curl") else { throw .notCurl(program) }
@@ -74,7 +70,6 @@ public struct CurlCommand: Equatable, Sendable {
         body = Self.body(for: options)
     }
 
-    /// "GET api.github.com/users/octocat": a default name and the list subtitle.
     public var summary: String { Self.summary(method: method, url: url) }
 
     public var host: String? { Self.components(of: url)?.host }
@@ -82,7 +77,6 @@ public struct CurlCommand: Equatable, Sendable {
     /// The summary for a URL other than the one typed, say with placeholders filled in.
     public static func summary(method: String, url: String) -> String {
         let components = components(of: url)
-        // Decoded, so a {{placeholder}} reads as typed; the port matters for local servers.
         let path = components.map { $0.path == "/" ? "" : $0.path } ?? ""
         let host = components?.host.map { host in components?.port.map { "\(host):\($0)" } ?? host }
         return "\(method) \(host ?? url)\(path)"
@@ -93,15 +87,12 @@ public struct CurlCommand: Equatable, Sendable {
         URLComponents(string: url.contains("://") ? url : "http://\(url)")
     }
 
-    /// The arguments without the options that would take over the output, which
-    /// the app formats itself: -o, -O, -D, -w, -i, -s and --fail.
     public var runArguments: [String] {
-        // Tokens can't fail here: init already walked the same arguments.
         let tokens = (try? Self.tokens(of: arguments)) ?? []
         return tokens.flatMap { token -> [String] in
             switch token {
-            case let .url(url): [url]
-            case let .option(option):
+            case .url(let url): [url]
+            case .option(let option):
                 Self.outputOptions.contains(option.name) ? [] : [option.spelling] + (option.value.map { [$0] } ?? [])
             }
         }
@@ -110,9 +101,7 @@ public struct CurlCommand: Equatable, Sendable {
     // MARK: - Reading the arguments
 
     private struct Option {
-        /// As written: "-X" or "--request".
         let spelling: String
-        /// The long name, used for every check: "request".
         let name: String
         let value: String?
     }
@@ -121,12 +110,10 @@ public struct CurlCommand: Equatable, Sendable {
         case option(Option)
         case url(String)
 
-        var option: Option? { if case let .option(option) = self { option } else { nil } }
-        var url: String? { if case let .url(url) = self { url } else { nil } }
+        var option: Option? { if case .option(let option) = self { option } else { nil } }
+        var url: String? { if case .url(let url) = self { url } else { nil } }
     }
 
-    /// Walks the arguments as curl does: options (with their values), clusters
-    /// like `-sSL` and `-XPOST`, and plain words, which are URLs.
     private static func tokens(of arguments: [String]) throws(ParseError) -> [Token] {
         var tokens: [Token] = []
         var index = 0
@@ -142,7 +129,7 @@ public struct CurlCommand: Equatable, Sendable {
             if argument.hasPrefix("--"), argument.count > 2 {
                 let name = String(argument.dropFirst(2))
                 let takesValue = takesValue(name)
-                tokens.append(.option(Option(spelling: argument, name: name, value: takesValue ? try value(for: argument) : nil)))
+                try tokens.append(.option(Option(spelling: argument, name: name, value: takesValue ? value(for: argument) : nil)))
             } else if argument.hasPrefix("-"), argument.count > 1 {
                 let letters = Array(argument.dropFirst())
                 for (offset, letter) in letters.enumerated() {
@@ -152,7 +139,6 @@ public struct CurlCommand: Equatable, Sendable {
                         tokens.append(.option(Option(spelling: spelling, name: name, value: nil)))
                         continue
                     }
-                    // The rest of the cluster is the value (-XPOST), or the next argument is.
                     let attached = String(letters[(offset + 1)...])
                     let optionValue = attached.isEmpty ? try value(for: spelling) : attached
                     tokens.append(.option(Option(spelling: spelling, name: name, value: optionValue)))
@@ -205,12 +191,10 @@ public struct CurlCommand: Equatable, Sendable {
     }
 
     private static func takesValue(_ name: String) -> Bool {
-        // curl 8's --expand-data, --expand-header and so on take what the plain option takes.
         let base = name.hasPrefix("expand-") ? String(name.dropFirst(7)) : name
         return base.hasPrefix("data") || longNamesWithValue.contains(base)
     }
 
-    /// Options the app replaces with its own output handling.
     private static let outputOptions: Set<String> = [
         "output", "remote-name", "remote-name-all", "remote-header-name", "output-dir", "create-dirs",
         "dump-header", "write-out", "include", "silent", "show-error", "progress-bar", "no-progress-meter",
@@ -227,8 +211,6 @@ public struct CurlCommand: Equatable, Sendable {
         "x": "proxy", "X": "request", "y": "speed-time", "Y": "speed-limit", "z": "time-cond",
     ]
 
-    /// Long options that take a value (from `curl --help all`), apart from the
-    /// --data family, which `takesValue` recognises by prefix.
     private static let longNamesWithValue: Set<String> = [
         "abstract-unix-socket", "aws-sigv4", "cacert", "capath", "cert", "cert-type", "ciphers", "config",
         "connect-timeout", "connect-to", "continue-at", "cookie", "cookie-jar", "curves", "dns-servers",

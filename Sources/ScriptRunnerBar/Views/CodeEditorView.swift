@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A plain-text code editor: monospaced, no smart quotes or autocorrect
-/// (they corrupt scripts), no wrapping, undo, and the standard find bar.
+/// No smart quotes or autocorrect: they corrupt scripts.
 /// Read-only still lets you select, copy and search.
 struct CodeEditorView: NSViewRepresentable {
     @Binding var text: String
@@ -64,7 +63,6 @@ struct CodeEditorView: NSViewRepresentable {
         }
     }
 
-    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         @Binding private var text: String
 

@@ -1,9 +1,7 @@
 @testable import ScriptRunnerBarCore
 import XCTest
 
-/// Runs built-ins the way the app does (catalog, cache, coordinator) and checks
-/// what they print. Only scripts that leave the clipboard alone are run here, so
-/// the suite never replaces what you copied.
+/// Only scripts that leave the clipboard alone run here, so the suite never replaces what you copied.
 @MainActor
 final class BuiltInBehaviourTests: XCTestCase {
     private func runBuiltIn(_ filename: String, _ arguments: String = "") throws -> FinishedRun {
@@ -14,7 +12,6 @@ final class BuiltInBehaviourTests: XCTestCase {
         return run
     }
 
-    /// End to end: from the catalog, through the cache, to output.
     func testABuiltInRunsStraightFromTheApp() throws {
         let run = try runBuiltIn("timestamp.py", "1714564800")
 
@@ -22,14 +19,10 @@ final class BuiltInBehaviourTests: XCTestCase {
         XCTAssertTrue(run.output.contains("2024-05-01T12:00:00+00:00"), run.output)
     }
 
-    /// Shell helpers are shared by pasting one snippet into several scripts, and `zsh -n`
-    /// can't tell that a deleted helper is still called. Mac Health is local, read-only
-    /// and uses most of the shared Mac helpers, so a missing one shows up as
-    /// "command not found".
+    /// `zsh -n` can't tell that a deleted shared helper is still called; Mac Health uses most of them.
     func testMacHealthStillFindsEverySharedHelper() throws {
         let run = try runBuiltIn("mac-health.sh")
 
-        // Mac Health exits 0 (fine), 1 (warning) or 2 (failing), depending on this Mac's state.
         let reportedAHealthLevel = [RunOutcome.success, .failure(exitCode: 1), .failure(exitCode: 2)].contains(run.outcome)
         XCTAssertTrue(reportedAHealthLevel, "it should finish with a health level, not crash:\n\(run.output)")
         XCTAssertFalse(run.output.contains("command not found"), "a shared helper no longer exists:\n\(run.output)")

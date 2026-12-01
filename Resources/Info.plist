@@ -19,7 +19,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>15.0</string>
+	<string>26.0</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>ScriptRunnerBar opens Terminal to run scripts.</string>
 	<key>NSSupportsAutomaticTermination</key>

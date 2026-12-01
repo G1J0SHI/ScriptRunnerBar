@@ -28,6 +28,16 @@ final class ScriptSearchTests: XCTestCase {
         XCTAssertEqual(ScriptSearch.rank(scripts, query: "deploy prod").map(\.group), ["prod"])
     }
 
+    func testIndexCountsMatchesWithinWhatItIsAsked() {
+        let index = ScriptSearch.Index([script("Deploy", group: "prod"), script("Deploy", group: "staging"), script("Backup", group: "prod")])
+        let inProd: (Script) -> Bool = { $0.group == "prod" }
+
+        XCTAssertEqual(index.count(matching: "deploy", where: inProd), 1)
+        XCTAssertEqual(index.count(matching: "deploy", where: { _ in true }), 2)
+        XCTAssertEqual(index.count(matching: "  ", where: inProd), 2, "an empty query matches everything asked about")
+        XCTAssertEqual(index.count(matching: "zzz", where: { _ in true }), 0)
+    }
+
     func testDescriptionsDoNotMatchLooseLetters() {
         XCTAssertNil(ScriptSearch.score(script("Thing", description: "xylophone quartet"), query: "xq"))
         XCTAssertNotNil(ScriptSearch.score(script("Thing", description: "xylophone quartet"), query: "quart"))
@@ -77,7 +87,7 @@ final class ArgumentMemoryTests: XCTestCase {
     }
 
     func testSurvivesARelaunchAndForgetsDeletedScripts() throws {
-        let preferences = PreferenceStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "ArgumentMemory-\(UUID())")))
+        let preferences = try PreferenceStore(defaults: XCTUnwrap(UserDefaults(suiteName: "ArgumentMemory-\(UUID())")))
         var memory = preferences.argumentMemory
         memory.remember("-v", for: "x")
         memory.savePreset("-q", for: "x")
@@ -110,6 +120,29 @@ final class RequestEnvironmentTests: XCTestCase {
         XCTAssertEqual(Placeholders.names(in: "{{base}}/u/{{ id }}?t={{base}}"), ["base", "id"])
         XCTAssertEqual(Placeholders.fill("{{base}}/u/{{ id }} {{nope}}", with: ["base": "https://x.dev", "id": "7"]),
                        "https://x.dev/u/7 {{nope}}")
+    }
+
+    func testDefaultsFillInOnlyWhenNoValueIsGiven() {
+        let text = "{{host|localhost}}:{{port | 8080}}/{{path|}}"
+        XCTAssertEqual(Placeholders.fill(text, with: [:]), "localhost: 8080/")
+        XCTAssertEqual(Placeholders.fill(text, with: ["host": "x.dev", "path": "api"]), "x.dev: 8080/api")
+        XCTAssertEqual(Placeholders.requiredNames(in: "{{a}} {{b|1}} {{a}} {{c}}"), ["a", "c"])
+    }
+
+    /// Where UTF-16 offsets and characters differ: emoji, accents and flags
+    /// before, between and inside the values.
+    func testFillingKeepsTheTextAroundPlaceholdersIntact() {
+        let text = "\u{1F680} caf\u{00E9} {{a}}\u{1F1EE}\u{1F1F3}{{b}}e\u{0301} {{a}}!"
+        XCTAssertEqual(Placeholders.fill(text, with: ["a": "\u{1F468}\u{200D}\u{1F4BB}", "b": "\u{00FC}"]),
+                       "\u{1F680} caf\u{00E9} \u{1F468}\u{200D}\u{1F4BB}\u{1F1EE}\u{1F1F3}\u{00FC}e\u{0301} \u{1F468}\u{200D}\u{1F4BB}!")
+        XCTAssertEqual(Placeholders.names(in: text), ["a", "b"])
+    }
+
+    func testAdjacentPlaceholdersAndValuesThatLookLikePlaceholders() {
+        XCTAssertEqual(Placeholders.fill("{{a}}{{b}}{{a}}", with: ["a": "1", "b": "2"]), "121")
+        XCTAssertEqual(Placeholders.fill("{{a}} {{b}}", with: ["a": "{{b}}", "b": "x"]), "{{b}} x", "values are not filled again")
+        XCTAssertEqual(Placeholders.fill("no placeholders", with: ["a": "1"]), "no placeholders")
+        XCTAssertEqual(Placeholders.fill("{{ }} {{a b}} {a}", with: ["a": "1"]), "{{ }} {{a b}} {a}", "not placeholders")
     }
 
     func testValuesCannotChangeHowTheCommandIsRead() {
@@ -185,7 +218,6 @@ final class ScriptInputTests: XCTestCase {
         XCTAssertEqual(output.trimmingCharacters(in: .whitespacesAndNewlines), "2")
     }
 
-    /// Requests and built-ins never wait for input: stdin is empty for them.
     func testRequestsGetNoInput() throws {
         let cache = try ScriptFixture()
         let request = Script(request: SavedRequest(name: "R", command: "curl x.dev"), cachedIn: cache.directory)
@@ -198,7 +230,7 @@ final class ScriptInputTests: XCTestCase {
 
 final class RequestArgumentTests: XCTestCase {
     private func invocation(_ command: String, typed: String, environment: [String: String] = [:]) throws -> RequestInvocation {
-        RequestInvocation(curl: try CurlCommand(parsing: command), environment: environment, typed: typed)
+        try RequestInvocation(curl: CurlCommand(parsing: command), environment: environment, typed: typed)
     }
 
     func testPositionalWordsFillNumberedPlaceholders() throws {
@@ -232,12 +264,12 @@ final class RequestArgumentTests: XCTestCase {
     func testMissingValuesAndTheFieldHint() throws {
         let result = try invocation("curl x.dev/{{1}}/{{id}}", typed: "")
         XCTAssertEqual(result.missing, ["1", "id"])
-        XCTAssertEqual(RequestInvocation.hint(for: try CurlCommand(parsing: "curl x.dev/{{1}}/{{id}}/{{token}}"), environment: ["token": "t"]),
+        XCTAssertEqual(try RequestInvocation.hint(for: CurlCommand(parsing: "curl x.dev/{{1}}/{{id}}/{{token}}"), environment: ["token": "t"]),
                        "<1> id=")
-        XCTAssertNil(RequestInvocation.hint(for: try CurlCommand(parsing: "curl 'x.dev/{{n|1}}'"), environment: [:]))
+        XCTAssertNil(try RequestInvocation.hint(for: CurlCommand(parsing: "curl 'x.dev/{{n|1}}'"), environment: [:]))
     }
 
-    func testTypedValuesCannotInjectIntoTheShellCommand() throws {
+    func testTypedValuesCannotInjectIntoTheShellCommand() {
         let request = SavedRequest(name: "R", command: "curl x.dev/{{1}}")
         let script = Script(request: request, cachedIn: URL(fileURLWithPath: "/tmp/c"))
         let command = ShellCommand.command(for: script, arguments: "'$(touch /tmp/pwned)' -v")

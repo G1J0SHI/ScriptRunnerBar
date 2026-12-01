@@ -1,6 +1,4 @@
 extension ToolboxCatalog {
-    /// Clipboard history: macOS keeps only the latest copy, so a small watcher
-    /// (installed only when asked) records text copies for this script to show.
     static let clipboard: [ToolboxScript] = [
         ToolboxScript(.productivity, "clipboard-history.sh", #"""
         #!/bin/zsh

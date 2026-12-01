@@ -1,12 +1,9 @@
 import Darwin
 import Foundation
 
-/// A pseudo-terminal for a script's standard input. Shells (and most tools)
-/// print prompts like `read -p "Name: "` only when input is a terminal, so a
-/// pipe would leave you answering questions you can't see. Output still goes
-/// through a pipe, and there's no controlling terminal, so sudo is unchanged.
+/// Tools print prompts like `read -p` only when stdin is a terminal, so a pipe would hide them.
+/// Output still goes through a pipe and there's no controlling terminal, so sudo is unchanged.
 final class InputTerminal {
-    /// Given to the script as its stdin; the app closes its own copy after launch.
     let scriptSide: FileHandle
     private var writer: FileHandle?
 
@@ -14,8 +11,6 @@ final class InputTerminal {
         var writerFD: Int32 = 0
         var scriptFD: Int32 = 0
         guard openpty(&writerFD, &scriptFD, nil, nil, nil) == 0 else { return nil }
-        // No echo: the app shows what's typed itself, and an echo nobody
-        // reads would eventually fill the terminal's buffer.
         var attributes = termios()
         if tcgetattr(scriptFD, &attributes) == 0 {
             attributes.c_lflag &= ~tcflag_t(ECHO | ECHONL)
@@ -32,7 +27,7 @@ final class InputTerminal {
         try? writer?.write(contentsOf: Data(text.utf8))
     }
 
-    /// Control-D at the start of a line, as in Terminal: the reader sees end of file.
+    /// Control-D, as in Terminal: only at the start of a line does the reader see end of file.
     func sendEndOfFile() {
         write("\u{04}")
     }

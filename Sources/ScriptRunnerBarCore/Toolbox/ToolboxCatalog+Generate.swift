@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Things to make: identifiers, secrets and checksums. Results go to the clipboard.
     static let generate: [ToolboxScript] = [
         ToolboxScript(.text, "uuid.sh", #"""
         #!/bin/zsh

@@ -54,7 +54,6 @@ final class ScriptTests: XCTestCase {
     }
 
     func testMatchesTheFriendlyNameAndStillTheFilename() {
-        // The user may search for the file they remember, not the pretty title.
         let subject = script("backup_db.sh", metadata: ScriptMetadata(name: "Nightly Backup"))
 
         XCTAssertTrue(subject.matches(filter: "nightly"))

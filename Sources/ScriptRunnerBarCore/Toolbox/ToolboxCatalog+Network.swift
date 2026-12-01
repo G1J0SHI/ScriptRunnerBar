@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Ports, DNS, HTTP and TLS checks.
     static let network: [ToolboxScript] = [
         ToolboxScript(.network, "listening-ports.sh", #"""
         #!/bin/zsh

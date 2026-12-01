@@ -2,14 +2,14 @@ import AppKit
 import ScriptRunnerBarCore
 
 /// The menu bar icon: click shows the window; right-click (or Control-click)
-/// opens a menu that also runs scripts. Filled, with a count, while anything
-/// runs; a warning sign after a failure you haven't seen yet.
+/// opens a menu that also runs scripts.
 @MainActor
 final class StatusItemController: NSObject {
     private static let recentLimit = 5
 
     private let model: AppModel
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private var observation: Task<Void, Never>?
 
     init(model: AppModel) {
         self.model = model
@@ -18,14 +18,18 @@ final class StatusItemController: NSObject {
         statusItem.button?.action = #selector(clicked)
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem.button?.imagePosition = .imageLeading
-        updateIcon()
+        observeStatus()
+    }
+
+    isolated deinit {
+        observation?.cancel()
     }
 
     @objc private func clicked() {
         let event = NSApp.currentEvent
         let wantsMenu = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
         if wantsMenu { showMenu() } else { SystemActions.showMainWindow() }
-        model.unseenFailure = nil  // after the menu has shown which run failed
+        model.unseenFailure = nil // after the menu has shown which run failed
     }
 
     /// Attached only for this click; a permanent menu would also take the left click.
@@ -120,6 +124,7 @@ final class StatusItemController: NSObject {
     @objc private func showFailedTab(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? OutputTab.ID { model.showTab(id: id) }
     }
+
     @objc private func openToolbox() { model.browseToolbox() }
     @objc private func stopAll() { AppAction.stopAll.perform(in: model) }
 
@@ -131,12 +136,17 @@ final class StatusItemController: NSObject {
     @objc private func about() { SystemActions.showAbout() }
     @objc private func settings() { SystemActions.showSettings() }
 
-    private func updateIcon() {
-        let (count, failed) = withObservationTracking {
-            (model.runningCount, model.unseenFailure != nil)
-        } onChange: { [weak self] in
-            Task { @MainActor in self?.updateIcon() }
+    private func observeStatus() {
+        let model = model
+        observation = Task { [weak self] in
+            let statuses = Observations { (count: model.runningCount, failed: model.unseenFailure != nil) }
+            for await status in statuses {
+                self?.updateIcon(count: status.count, failed: status.failed)
+            }
         }
+    }
+
+    private func updateIcon(count: Int, failed: Bool) {
         var label = count > 0 ? "ScriptRunnerBar, \(count) running" : "ScriptRunnerBar"
         if failed { label += ", a run failed" }
         let symbol = failed ? "exclamationmark.triangle.fill" : (count > 0 ? "terminal.fill" : "terminal")

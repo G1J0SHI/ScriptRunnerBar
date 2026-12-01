@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Data formats you meet while debugging: JSON, JWTs and encodings. Input comes from the clipboard.
     static let data: [ToolboxScript] = [
         ToolboxScript(.text, "format-json.py", #"""
         #!/usr/bin/env python3

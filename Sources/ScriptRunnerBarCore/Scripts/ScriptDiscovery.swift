@@ -1,9 +1,7 @@
 import Foundation
 
 public enum ScriptDiscovery {
-    /// Never scripts, even when executable.
     private static let excludedExtensions: Set<String> = ["plist"]
-    /// A safety cap against runaway scans, not a design target.
     private static let maxDepth = 10
 
     private static let resourceKeys: [URLResourceKey] = [
@@ -48,8 +46,6 @@ public enum ScriptDiscovery {
                   !excludedExtensions.contains(url.pathExtension.lowercased())
             else { continue }
 
-            // Executable files are scripts. Others only if they start with a
-            // shebang, and are then listed locked (they need `chmod +x`).
             let header = readHeader(at: url)
             let isExecutable = values.isExecutable == true
             guard isExecutable || header.shebang != nil else { continue }

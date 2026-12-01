@@ -17,14 +17,12 @@ public struct ScriptSection: Identifiable, Equatable, Sendable {
         self.toolboxCategory = toolboxCategory
     }
 
-    /// NUL-prefixed, so a folder named "Favorites" or "Git" can't collide.
     public var id: String {
         if isFavorites { return "\u{0}favorites" }
         if let toolboxCategory { return "\u{0}builtin/\(toolboxCategory.rawValue)" }
         return title ?? ""
     }
 
-    /// Filter results: one section in rank order, so the best match is first.
     public static func ranked(_ scripts: [Script]) -> [ScriptSection] {
         scripts.isEmpty ? [] : [ScriptSection(title: nil, scripts: scripts)]
     }

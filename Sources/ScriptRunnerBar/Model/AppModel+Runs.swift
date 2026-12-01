@@ -1,8 +1,6 @@
 import AppKit
 import ScriptRunnerBarCore
 
-/// What happens around runs: repeating, notifications, failures you haven't
-/// seen, closing old tabs, files dropped on the window, request environments.
 extension AppModel {
     static let repeatChoices: [TimeInterval] = [10, 30, 60, 300]
 
@@ -65,14 +63,12 @@ extension AppModel {
         }
     }
 
-    /// From a clicked notification.
     func showTab(id: OutputTab.ID) {
         if tabs.contains(where: { $0.id == id }) { selectedTabID = id }
         SystemActions.showMainWindow()
         unseenFailure = nil
     }
 
-    /// The most recently run script that still exists, for "Run Again".
     var lastRunScript: Script? { history.recentScriptIDs.lazy.compactMap(script(id:)).first }
 
     // MARK: - Dropped files

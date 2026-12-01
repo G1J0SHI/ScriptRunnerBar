@@ -1,3 +1,4 @@
+import ScriptRunnerBarCore
 import SwiftUI
 
 struct MainView: View {
@@ -16,7 +17,7 @@ struct MainView: View {
         }
         .frame(minWidth: 560, minHeight: 440)
         .navigationTitle(model.scriptsDirectory.lastPathComponent)
-        .navigationSubtitle((model.scriptsDirectory.path as NSString).abbreviatingWithTildeInPath)
+        .navigationSubtitle(model.scriptsDirectory.abbreviatedPath)
         .searchable(text: $model.filter, placement: .toolbar, prompt: "Filter")
         .searchFocused($isSearchFocused)
         // Return runs the selection: the first match while filtering.
@@ -41,6 +42,7 @@ struct MainView: View {
         .toolbar { toolbarContent }
         .onChange(of: model.searchFocusRequest) { isSearchFocused = true }
         .scriptsFolderPicker(isPresented: $model.isChoosingFolder, model: model)
+        .sheet(isPresented: $model.isShowingOnboarding, onDismiss: model.onboardingDismissed) { OnboardingSheet() }
         .sheet(isPresented: $model.isNamingScript) { NewScriptSheet() }
         .sheet(isPresented: $model.isBrowsingToolbox) { ToolboxSheet() }
         .sheet(item: $model.requestDraft) { RequestSheet(draft: $0) }
@@ -48,8 +50,7 @@ struct MainView: View {
         .sheet(isPresented: $model.isEditingEnvironments) {
             EnvironmentsSheet(environments: model.environments, selection: model.activeEnvironment?.id)
         }
-        // Drop a script to add it to the folder, or a file with a curl command to make a request.
-        .dropDestination(for: URL.self) { urls, _ in model.importDroppedFiles(urls) }
+        .dropDestination(for: URL.self) { urls, _ -> Bool in model.importDroppedFiles(urls) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.unseenFailure = nil
         }
@@ -62,10 +63,17 @@ struct MainView: View {
         ToolbarItemGroup {
             toolbarButton(.chooseFolder, symbol: "folder")
             toolbarButton(.refresh, symbol: "arrow.clockwise")
+        }
+
+        ToolbarSpacer(.fixed)
+
+        ToolbarItemGroup {
             toolbarButton(.openToolbox, symbol: "wrench.and.screwdriver")
             toolbarButton(.newRequest, symbol: "paperplane")
             toolbarButton(.newScript, symbol: "plus")
         }
+
+        ToolbarSpacer(.fixed)
 
         ToolbarItem {
             Menu {
@@ -80,7 +88,7 @@ struct MainView: View {
                 ActionButton(action: .closeTab, model: model)
                 ActionButton(action: .closeFinishedTabs, model: model)
             } label: {
-                Label("More", systemImage: "ellipsis.circle")
+                Label("More", systemImage: "ellipsis")
             }
             .help("More Actions")
         }

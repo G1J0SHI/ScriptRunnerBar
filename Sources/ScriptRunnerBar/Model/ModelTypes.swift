@@ -20,7 +20,6 @@ struct NewScriptDraft {
     var name = ""
     var description = ""
 
-    /// nil until the name has a letter or a digit.
     var filename: String? { ScriptCreator.filename(for: name, language: language) }
 }
 
@@ -45,12 +44,10 @@ struct RequestDraft: Identifiable {
         Result { () throws(CurlCommand.ParseError) in try CurlCommand(parsing: command) }
     }
 
-    /// Used when the name is left empty: "GET api.github.com/users".
     var suggestedName: String {
         (try? parsed.get())?.summary ?? "Untitled Request"
     }
 
-    /// nil until the command parses.
     var savedRequest: SavedRequest? {
         guard case .success = parsed else { return nil }
         let typedName = name.trimmingCharacters(in: .whitespaces)
@@ -70,7 +67,6 @@ struct RequestDraft: Identifiable {
     }
 }
 
-/// A script open in the in-app editor (or viewer, for a built-in).
 struct ScriptEditorDraft: Identifiable {
     let script: Script
     let source: Script.Source
@@ -82,4 +78,5 @@ struct PendingRun: Identifiable {
     let id = UUID()
     let script: Script
     let arguments: String
+    var tab: OutputTab?
 }

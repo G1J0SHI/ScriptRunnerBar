@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Small text and value converters. With no input they use the clipboard.
     static let text: [ToolboxScript] = [
         ToolboxScript(.text, "convert-case.py", #"""
         #!/usr/bin/env python3

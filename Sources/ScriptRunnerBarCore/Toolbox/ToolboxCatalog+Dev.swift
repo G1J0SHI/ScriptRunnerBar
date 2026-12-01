@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Is the dev setup healthy, plus small daily helpers.
     static let dev: [ToolboxScript] = [
         ToolboxScript(.dev, "dev-doctor.sh", #"""
         #!/bin/zsh

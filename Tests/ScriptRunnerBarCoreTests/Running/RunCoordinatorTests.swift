@@ -19,7 +19,6 @@ final class RunCoordinatorTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// Starts `script` without keeping the returned run, then waits for it.
     private func startAndWait(
         _ script: Script,
         timeout: TimeInterval = 10,
@@ -46,8 +45,6 @@ final class RunCoordinatorTests: XCTestCase {
     }
 
     func testARunNobodyHoldsStillFinishesAndDeliversOutput() throws {
-        // Regression: a run referenced only by a local variable was freed on
-        // return, losing its output and leaving the process unstoppable.
         let script = try fixture.makeScript("slow.sh", "#!/bin/zsh\nsleep 0.3\necho survived")
         let result = try startAndWait(script)
 
@@ -130,8 +127,6 @@ final class RunCoordinatorTests: XCTestCase {
     }
 
     func testAFailedLaunchThrowsAndLeavesNothingBehind() throws {
-        // A script whose folder vanished between discovery and launch: the
-        // working directory is gone, so Process refuses to launch at all.
         let script = try fixture.makeScript("gone.sh", "#!/bin/zsh\ntrue")
         try FileManager.default.removeItem(at: fixture.directory)
 

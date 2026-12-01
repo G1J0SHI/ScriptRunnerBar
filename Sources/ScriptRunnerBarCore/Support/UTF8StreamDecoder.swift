@@ -1,8 +1,7 @@
 import Foundation
 
-/// Decodes UTF-8 arriving in arbitrary chunks. A pipe read can split a
-/// multi-byte character; the incomplete tail is held until the rest arrives.
-/// Invalid bytes become U+FFFD instead of dropping the whole chunk.
+/// A pipe read can split a multi-byte character, so an incomplete tail waits for the rest.
+/// String(decoding:) turns invalid bytes into U+FFFD on purpose instead of dropping the chunk.
 struct UTF8StreamDecoder {
     private var pending: [UInt8] = []
 
@@ -19,7 +18,6 @@ struct UTF8StreamDecoder {
         return String(decoding: pending, as: UTF8.self)
     }
 
-    /// `bytes.count` minus an incomplete sequence at the end (at most 3 bytes).
     private static func lengthOfCompletePrefix(_ bytes: [UInt8]) -> Int {
         var continuationBytes = 0
         for index in bytes.indices.reversed() {
