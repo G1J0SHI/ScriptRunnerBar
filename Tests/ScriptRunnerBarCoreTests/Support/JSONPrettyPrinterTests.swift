@@ -28,7 +28,6 @@ final class JSONPrettyPrinterTests: XCTestCase {
     }
 
     func testIgnoresBareScalars() {
-        // Valid JSON, but reformatting it would be pointless noise.
         XCTAssertEqual(JSONPrettyPrinter.prettify(line: "42"), "42")
     }
 
