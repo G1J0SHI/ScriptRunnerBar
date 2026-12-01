@@ -1,6 +1,5 @@
 /// The shared look of the polished built-ins: zsh helpers, expanded into each script.
 extension ToolboxSnippets {
-    /// Colours, gradient titles, gauges, badges and aligned rows. Every UI script starts with it.
     static let ui = #"""
     # Shared look: colours, gradients, gauges, rows. Helpers hand results back
     # in REPLY instead of printing, so callers compose them without subshells.
@@ -191,7 +190,6 @@ extension ToolboxSnippets {
     usage() { fail_with 64 "$@" }
     """#
 
-    /// Sizes, plurals, clocks, durations, ages, and `parse_minutes` (25, 25m, 2h, 17:30).
     static let uiFormat = #"""
     # --- Formatting --------------------------------------------------------------
 
@@ -263,7 +261,6 @@ extension ToolboxSnippets {
     }
     """#
 
-    /// Active interfaces, their hardware port names, and VPN tunnels.
     static let uiNetwork = #"""
     # --- Network -------------------------------------------------------------------
 
@@ -296,7 +293,6 @@ extension ToolboxSnippets {
     }
     """#
 
-    /// The same look for Python built-ins: colours, title, rule, status lines and `fail`.
     static let pythonUI = #"""
     # Shared look, matching the zsh built-ins line for line, so a Python tool
     # can't be told apart from a shell one.

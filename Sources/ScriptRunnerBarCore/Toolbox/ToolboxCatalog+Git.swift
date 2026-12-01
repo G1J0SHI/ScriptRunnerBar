@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Everyday git, for one repo or every repo in a folder.
     static let git: [ToolboxScript] = [
         ToolboxScript(.git, "git-dashboard.sh", #"""
         #!/bin/zsh

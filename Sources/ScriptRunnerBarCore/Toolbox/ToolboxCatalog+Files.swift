@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Batch jobs on files and images.
     static let files: [ToolboxScript] = [
         ToolboxScript(.files, "resize-images.sh", #"""
         #!/bin/zsh

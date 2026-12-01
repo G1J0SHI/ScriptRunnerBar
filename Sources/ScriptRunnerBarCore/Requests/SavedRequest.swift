@@ -1,10 +1,8 @@
 import Foundation
 
-/// A curl command kept under a name, listed and run like a script.
 public struct SavedRequest: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var name: String
-    /// As pasted, so editing and "Copy cURL Command" give back what the user wrote.
     public var command: String
 
     public init(id: UUID = UUID(), name: String, command: String) {
@@ -13,14 +11,11 @@ public struct SavedRequest: Codable, Equatable, Identifiable, Sendable {
         self.command = command
     }
 
-    /// nil when the command doesn't parse; the editor says why.
     public var curl: CurlCommand? { try? CurlCommand(parsing: command) }
 
-    /// Can't collide with a file path or a built-in's `builtin:` id.
     public var scriptID: String { "request:\(id.uuidString)" }
 }
 
-/// The saved requests, in the order they were added, persisted on every change.
 @MainActor
 public final class RequestLibrary {
     public private(set) var requests: [SavedRequest] {
@@ -38,9 +33,6 @@ public final class RequestLibrary {
         requests = preferences.savedRequests
     }
 
-    public func request(id: UUID) -> SavedRequest? { requests.first { $0.id == id } }
-
-    /// Replaces the request with the same id, or adds it at the end.
     public func save(_ request: SavedRequest) {
         if let index = requests.firstIndex(where: { $0.id == request.id }) {
             requests[index] = request
@@ -53,7 +45,6 @@ public final class RequestLibrary {
         requests.removeAll { $0.id == id }
     }
 
-    /// Added straight after the original.
     @discardableResult
     public func duplicate(id: UUID) -> SavedRequest? {
         guard let index = requests.firstIndex(where: { $0.id == id }) else { return nil }

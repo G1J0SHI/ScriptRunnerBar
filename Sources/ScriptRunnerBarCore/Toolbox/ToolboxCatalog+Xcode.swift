@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Simulator shortcuts and the signing problem that bites most often.
     static let xcode: [ToolboxScript] = [
         ToolboxScript(.xcode, "simulator-screenshot.sh", #"""
         #!/bin/zsh

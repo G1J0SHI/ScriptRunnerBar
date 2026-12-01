@@ -1,9 +1,6 @@
-/// Code shared by several built-ins. Each script is still written out whole
-/// before it runs, so it stays standalone; this only avoids repeating it here.
-/// The shell ones lean on the UI snippet's `usage` and `fail`, which every
-/// built-in includes first.
+/// Code pasted into several built-ins, so each still runs standalone. The shell
+/// ones lean on the UI snippet's `usage` and `fail`, which every built-in includes first.
 enum ToolboxSnippets {
-    /// Sets `root` to the first argument, else the first common code folder.
     static let repoRoot = #"""
     root="${1:-}"
     if [[ -z "$root" ]]; then
@@ -14,12 +11,10 @@ enum ToolboxSnippets {
     [[ -d "$root" ]] || usage "No folder to scan." "Pass the folder that holds your projects, e.g. ~/path/to/projects"
     """#
 
-    /// The `.git` entries under `$root`, one per line, skipping dependencies.
     static let gitDirs = #"""
     ${(f)"$(find "$root" -maxdepth 4 \( -name node_modules -o -path "$HOME/Library" \) -prune -o -name .git -print 2>/dev/null | sort)"}
     """#
 
-    /// `paste()` and `copy()` for Python scripts that use the clipboard.
     static let pythonClipboard = #"""
     import subprocess
 
@@ -30,8 +25,6 @@ enum ToolboxSnippets {
         subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True)
     """#
 
-    /// `need_dev_tool <tool>`: stops with a clear message when an Xcode or
-    /// command line tool is missing, as it is on a Mac that only has the basics.
     static let needDevTool = #"""
     need_dev_tool() {
       xcrun --find "$1" >/dev/null 2>&1 && return 0
@@ -40,7 +33,6 @@ enum ToolboxSnippets {
     }
     """#
 
-    /// `need_booted_simulator`: stops unless a simulator is running; its name in REPLY.
     static let bootedSimulator = #"""
     need_booted_simulator() {
       REPLY=$(xcrun simctl list devices booted 2>/dev/null | awk -F' [(]' '/Booted/ { sub(/^ +/, "", $1); print $1; exit }')
@@ -48,7 +40,6 @@ enum ToolboxSnippets {
     }
     """#
 
-    /// `lan_address`: this Mac's address on the local network, in REPLY; empty when offline.
     static let lanAddress = #"""
     # The first Wi-Fi or Ethernet interface with an address, whichever this Mac uses.
     lan_address() {
@@ -62,8 +53,6 @@ enum ToolboxSnippets {
     }
     """#
 
-    /// `copy_secret <text>`: copies like pbcopy, but marked "concealed" so
-    /// clipboard managers (and Clipboard History) don't keep it.
     static let copySecret = #"""
     copy_secret() {
       print -rn -- "$1" | osascript -l JavaScript -e '
@@ -79,8 +68,6 @@ enum ToolboxSnippets {
     }
     """#
 
-    /// `clipboard_json()` for Python scripts: the clipboard's JSON as `(text, data)`,
-    /// or a clear message and exit when it isn't JSON. Needs `pythonClipboard`.
     static let pythonClipboardJSON = #"""
     import json
 
@@ -94,8 +81,6 @@ enum ToolboxSnippets {
             fail("The clipboard isn't valid JSON.", str(error))
     """#
 
-    /// `http_colour <status>`: the colour for an HTTP status in REPLY (green 2xx,
-    /// cyan 3xx, amber 4xx, red otherwise). Needs the UI snippet's colours.
     static let httpColour = #"""
     http_colour() {
       case $1 in
@@ -107,8 +92,6 @@ enum ToolboxSnippets {
     }
     """#
 
-    /// `error_detail <output>`: the last meaningful line of a tool's error in REPLY.
-    /// Tools like simctl open with a generic line and put the actual reason last.
     static let errorDetail = #"""
     error_detail() {
       setopt localoptions extendedglob

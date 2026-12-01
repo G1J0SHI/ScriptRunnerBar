@@ -1,18 +1,10 @@
 import Foundation
 
-/// A request ready to send: its `{{placeholders}}` filled from what was typed
-/// in the Arguments field, then the environment, then their own defaults.
-///
-/// In the field, a word like `id=42` fills `{{id}}`; the other words fill
-/// `{{1}}`, `{{2}}` and so on in order. Words no placeholder used are still
-/// passed to curl, so `-v` keeps working.
+/// Placeholders fill from the Arguments field (`id=42` fills `{{id}}`, other words `{{1}}`, `{{2}}`...),
+/// then the environment, then defaults. Unused words still reach curl, so `-v` keeps working.
 public struct RequestInvocation: Equatable, Sendable {
-    /// curl's arguments, placeholders filled in.
     public let curlArguments: [String]
-    /// Typed words that filled nothing, for curl to take as extra options.
-    /// Quoted if any word was used, so nothing is expanded.
     public let extraArguments: String
-    /// Placeholders still without a value.
     public let missing: [String]
 
     public init(curl: CurlCommand, environment: [String: String], typed: String) {
@@ -32,7 +24,6 @@ public struct RequestInvocation: Equatable, Sendable {
                 leftovers.append(word)
             }
         }
-        // Positionals fill {{1}}, {{2}}…; the words they used are not passed on.
         let positions = wanted.compactMap { Int($0) }.filter { $0 > 0 }.sorted()
         var used: Set<Int> = []
         for position in positions where position <= leftovers.count {
@@ -57,6 +48,8 @@ public struct RequestInvocation: Equatable, Sendable {
         return (name, String(word[word.index(after: equals)...]))
     }
 
+    /// The words were already split, so each goes back to the shell as one inert literal
+    /// (same `'\''` escaping as `ShellCommand.quote`).
     private static func quote(_ word: String) -> String {
         "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }

@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// How this Mac is connected: interfaces, VPN and internet speed.
     static let connection: [ToolboxScript] = [
         ToolboxScript(.network, "network-info.sh", #"""
         #!/bin/zsh

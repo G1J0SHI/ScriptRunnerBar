@@ -1,5 +1,4 @@
 extension ToolboxCatalog {
-    /// Small helpers for the working day: clipboard, paths and sharing.
     static let productivity: [ToolboxScript] = [
         ToolboxScript(.productivity, "qr-code.sh", #"""
         #!/bin/zsh

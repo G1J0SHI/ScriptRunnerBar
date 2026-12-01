@@ -15,12 +15,10 @@ public enum ToolboxCategory: String, CaseIterable, Sendable {
     public var title: String { rawValue }
 }
 
-/// A dev script that ships inside the app and runs from it.
 public struct ToolboxScript: Identifiable, Equatable, Sendable {
     public let category: ToolboxCategory
     public let filename: String
     public let contents: String
-    /// Parsed from the script's own header: the single source of truth.
     let metadata: ScriptMetadata
 
     init(_ category: ToolboxCategory, _ filename: String, _ contents: String) {
@@ -30,15 +28,11 @@ public struct ToolboxScript: Identifiable, Equatable, Sendable {
         metadata = ScriptMetadataParser.parse(contents)
     }
 
-    /// "Git/kill-port.sh": unique, and stable across releases.
     public var id: String { "\(category.rawValue)/\(filename)" }
     public var name: String { metadata.name ?? filename }
     public var summary: String? { metadata.description }
-    /// The id of its runnable `Script`; the prefix can't collide with a path.
     public var scriptID: String { "builtin:\(id)" }
 
-    /// Whether every word of `query` appears in the name, description, file
-    /// name or category, so "git branch" finds Recent Branches. Empty matches all.
     public func matches(_ query: String) -> Bool {
         let haystack = [name, summary ?? "", filename, category.title].joined(separator: " ")
         return query.split(whereSeparator: \.isWhitespace)
@@ -57,7 +51,6 @@ public enum Toolbox {
         scripts.filter { $0.matches(query) }
     }
 
-    /// Where built-ins are written before a run: the app's cache, never the scripts folder.
     public static var cacheDirectory: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ScriptRunnerBar/BuiltIn", isDirectory: true)
@@ -67,13 +60,11 @@ public enum Toolbox {
         scripts.filter { shown.contains($0.id) }.map { Script(builtIn: $0, cachedIn: cache) }
     }
 
-    /// Copies a built-in into the scripts folder to customise it; never overwrites.
+    /// Copies a built-in into the scripts folder to customise it; never overwrites,
+    /// so copying it again gives "name copy.sh".
     @discardableResult
     public static func copy(_ tool: ToolboxScript, to directory: URL) throws -> URL {
-        let destination = directory.appendingPathComponent(tool.filename)
-        guard !FileManager.default.fileExists(atPath: destination.path) else {
-            throw ScriptCreator.CreationError.alreadyExists(destination)
-        }
+        let destination = ScriptFile.unusedURL(for: directory.appendingPathComponent(tool.filename))
         try ScriptFile.write(tool.contents, to: destination, permissions: 0o755)
         return destination
     }

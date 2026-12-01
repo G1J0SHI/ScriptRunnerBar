@@ -1,6 +1,4 @@
-/// Facts about this Mac, for the health and hardware built-ins.
 extension ToolboxSnippets {
-    /// Battery, memory, disk, Wi-Fi and model readers, plus grading thresholds.
     static let macFacts = #"""
     # Facts about this Mac: battery, memory, disk, Wi-Fi, model, file kinds and
     # the thresholds scripts grade by. Fills global hashes or hands back REPLY.

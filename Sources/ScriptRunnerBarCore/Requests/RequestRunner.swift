@@ -1,8 +1,7 @@
 import Foundation
 
-/// The script every saved request runs through: `send-request.zsh <name> <curl
-/// arguments…>`. It calls the real curl with those arguments, then shows the
-/// status, timing, headers and body in the built-ins' shared look.
+/// The script every saved request runs through: `send-request.zsh <name> <curl arguments…>`.
+/// It calls the real curl, then shows status, timing, headers and body in the built-ins' look.
 enum RequestRunner {
     static let filename = "send-request.zsh"
 
@@ -186,7 +185,6 @@ enum RequestRunner {
 }
 
 extension Script {
-    /// A saved request: runs `RequestRunner` with the request's curl arguments.
     init(request: SavedRequest, cachedIn cache: URL, variables: [String: String] = [:]) {
         let curl = request.curl
         id = request.scriptID
@@ -205,7 +203,6 @@ extension Script {
         requestVariables = variables
     }
 
-    /// What to send for the arguments typed in the app, or nil if the command doesn't parse.
     public func requestInvocation(typed: String) -> RequestInvocation? {
         request?.curl.map { RequestInvocation(curl: $0, environment: requestVariables, typed: typed) }
     }

@@ -1,13 +1,10 @@
 import Foundation
 
-/// Splits a pasted command line into words the way zsh or bash would, without
-/// running any of it: quotes, escapes and line continuations are honoured,
-/// `$VAR` stays literal, and anything that would start another command
-/// (a pipe, `;`, a redirect, `$(…)`) is refused rather than silently dropped.
+/// Splits a pasted command line as zsh would, without running it: `$VAR` stays literal, and anything
+/// that would start another command (a pipe, `;`, a redirect, `$(…)`) is refused, not silently dropped.
 enum ShellWords {
     enum SplitError: Error, Equatable {
         case unterminatedQuote
-        /// The shell syntax found, such as "|" or "$(…)".
         case unsupported(String)
     }
 
@@ -21,7 +18,6 @@ enum ShellWords {
         private var index = 0
         private var words: [String] = []
         private var word = ""
-        /// Distinguishes an empty quoted word ('') from no word at all.
         private var inWord = false
 
         init(_ chars: [Character]) { self.chars = chars }
@@ -78,7 +74,6 @@ enum ShellWords {
             return words
         }
 
-        /// '…' keeps everything literally.
         private mutating func singleQuoted() throws {
             index += 1
             guard let end = chars[index...].firstIndex(of: "'") else { throw SplitError.unterminatedQuote }
@@ -86,7 +81,6 @@ enum ShellWords {
             index = end + 1
         }
 
-        /// "…" where only \" \\ \$ \` and backslash-newline are escapes.
         private mutating func doubleQuoted() throws {
             index += 1
             inWord = true
