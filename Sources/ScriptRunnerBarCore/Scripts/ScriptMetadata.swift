@@ -1,13 +1,9 @@
 import Foundation
 
-/// The directives a script may declare in its leading comments:
-/// `@name`, `@description`, `@args` and `@confirm`.
 struct ScriptMetadata: Equatable, Sendable {
     var name: String?
     var description: String?
-    /// Shown as the Arguments field's placeholder: "<port> [--force]".
     var argumentsHint: String?
-    /// Asked before every run, for scripts that delete or change things.
     var confirmation: String?
 
     static let empty = ScriptMetadata()
@@ -23,11 +19,9 @@ enum ScriptMetadataParser {
         return interpreter.isEmpty ? nil : interpreter
     }
 
-    /// Reads `#`, `//` or `--` (AppleScript) comments up to the first line of
-    /// code. Blank lines and the shebang are skipped; the first declaration of
-    /// each key wins.
+    /// Reads `#`, `//` or `--` comments up to the first line of code;
+    /// the first declaration of each key wins.
     static func parse(_ contents: String) -> ScriptMetadata {
-        // Local, not static: key paths aren't guaranteed Sendable.
         let directives: [(key: String, field: WritableKeyPath<ScriptMetadata, String?>)] = [
             ("@name:", \.name),
             ("@description:", \.description),
@@ -55,7 +49,6 @@ enum ScriptMetadataParser {
         return String(line.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces)
     }
 
-    /// Case-insensitive; an empty value counts as no value.
     private static func directiveValue(in body: String, key: String) -> String? {
         guard body.lowercased().hasPrefix(key.lowercased()) else { return nil }
         let value = String(body.dropFirst(key.count)).trimmingCharacters(in: .whitespaces)

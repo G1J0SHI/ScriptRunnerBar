@@ -5,11 +5,9 @@ import Foundation
 /// FSEvents rather than a vnode source because discovery is recursive.
 @MainActor
 public final class FolderWatcher {
-    /// Written once in `init`, read only in the nonisolated `deinit`.
-    private nonisolated(unsafe) var stream: FSEventStreamRef?
+    private var stream: FSEventStreamRef?
     private let onChange: @MainActor () -> Void
 
-    /// nil if the stream can't be created; manual refresh still works.
     public init?(url: URL, latency: TimeInterval = 0.4, onChange: @escaping @MainActor () -> Void) {
         self.onChange = onChange
 
@@ -42,7 +40,8 @@ public final class FolderWatcher {
         FSEventStreamStart(stream)
     }
 
-    deinit {
+    /// On the main actor, like the stream's callbacks, so it can't race one.
+    isolated deinit {
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
