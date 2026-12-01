@@ -17,8 +17,7 @@ public final class RunCoordinator {
         activeRuns.first { $0.script.id == script.id }
     }
 
-    /// Starts `script` and keeps the run alive until it ends. `onFinish` sees
-    /// the run already removed from `activeRuns`.
+    /// `onFinish` sees the run already removed from `activeRuns`.
     @discardableResult
     public func start(
         _ script: Script,
@@ -46,5 +45,16 @@ public final class RunCoordinator {
 
     public func stopAll() {
         activeRuns.forEach { $0.stop() }
+    }
+
+    /// Blocks: the app exits before a delayed SIGKILL could fire, so scripts get up to
+    /// `patience` to clean up, then whatever is left is killed now.
+    public func stopAllBeforeQuit(patience: Duration = .seconds(1)) {
+        stopAll()
+        let deadline = ContinuousClock.now + patience
+        while activeRuns.contains(where: \.isGroupAlive), ContinuousClock.now < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        activeRuns.forEach { $0.kill() }
     }
 }

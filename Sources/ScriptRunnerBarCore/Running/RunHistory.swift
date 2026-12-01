@@ -1,6 +1,5 @@
 import Foundation
 
-/// One finished run, as remembered across launches.
 public struct RunRecord: Codable, Equatable, Sendable {
     public let scriptID: String
     public let outcome: RunOutcome
@@ -15,7 +14,6 @@ public struct RunRecord: Codable, Equatable, Sendable {
     }
 }
 
-/// Recent runs, newest first, capped so storage never grows without bound.
 public struct RunHistory: Codable, Equatable, Sendable {
     public static let limit = 100
 
@@ -34,7 +32,6 @@ public struct RunHistory: Codable, Equatable, Sendable {
         records.first { $0.scriptID == scriptID }
     }
 
-    /// Distinct scripts, most recently run first.
     public var recentScriptIDs: [String] {
         var seen: Set<String> = []
         return records.map(\.scriptID).filter { seen.insert($0).inserted }

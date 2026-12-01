@@ -1,11 +1,8 @@
 import Foundation
 
-/// Which lines of a repeated run's output weren't in the previous run's, so a
-/// repeating tab can highlight what changed.
 public enum LineChanges {
-    /// Indexes into `current`'s lines. A line counts as unchanged while the
-    /// previous output still has an unused copy of it, so a duplicated line
-    /// shows up as new.
+    /// Indexes into `current`'s lines. Each previous line matches only once,
+    /// so a duplicated line shows up as new.
     public static func changedLines(from previous: String, to current: String) -> [Int] {
         var unused: [Substring: Int] = [:]
         for line in previous.split(separator: "\n", omittingEmptySubsequences: false) {

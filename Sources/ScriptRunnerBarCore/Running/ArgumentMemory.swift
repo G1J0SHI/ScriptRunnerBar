@@ -1,7 +1,5 @@
 import Foundation
 
-/// Arguments each script was run with recently (newest first, capped), and
-/// ones the user saved as presets, like "--env staging".
 public struct ArgumentMemory: Codable, Equatable, Sendable {
     public static let recentLimit = 8
 
@@ -17,7 +15,6 @@ public struct ArgumentMemory: Codable, Equatable, Sendable {
 
     public func presets(for scriptID: String) -> [String] { presets[scriptID] ?? [] }
 
-    /// Blank arguments aren't worth remembering.
     public mutating func remember(_ arguments: String, for scriptID: String) {
         let trimmed = arguments.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }

@@ -4,6 +4,8 @@ import Foundation
 /// order, and `onFinish` fires exactly once.
 @MainActor
 public final class ScriptRun {
+    static let stopGracePeriod: TimeInterval = 2
+
     public let script: Script
     let startedAt = Date()
 
@@ -12,15 +14,13 @@ public final class ScriptRun {
 
     private let process = Process()
     private let pipe = Pipe()
-    /// Your scripts can read what's typed under their output, as in Terminal.
-    /// Built-ins and requests get /dev/null: they never ask, and one that
-    /// reads stdin must not sit waiting for input nobody knows to type.
+    private var reader: PipeReader?
     private var input: InputTerminal?
     private var inputEnded = false
     private var decoder = UTF8StreamDecoder()
     private var ansi = ANSIParser()
     private var didFinish = false
-    private var wasKilled = false
+    private(set) var wasStopped = false
 
     init(script: Script, arguments: String) {
         self.script = script
@@ -41,17 +41,17 @@ public final class ScriptRun {
         }
     }
 
-    /// True until the script ends or its input is ended.
     public var acceptsInput: Bool { input != nil && !inputEnded && !didFinish }
 
-    /// Writes `text` to the script's standard input as typed; add the newline
-    /// yourself. Ignored once the script has stopped reading.
+    var hasHandlersInstalled: Bool {
+        process.terminationHandler != nil || reader != nil
+    }
+
     public func send(_ text: String) {
         guard acceptsInput else { return }
         input?.write(text)
     }
 
-    /// End of input (what Control-D does in Terminal): `read` and `cat` stop waiting.
     public func endInput() {
         guard acceptsInput else { return }
         input?.sendEndOfFile()
@@ -60,45 +60,67 @@ public final class ScriptRun {
 
     func start() throws {
         try script.prepareToRun()
-        // DispatchQueue.main (serial) rather than a Task: chunk order must be kept.
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            guard !data.isEmpty else { return }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.deliver(data) }
-            }
-        }
         process.terminationHandler = { [weak self] process in
             let status = process.terminationStatus
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.complete(status: status) }
-            }
+            DispatchQueue.main.async { self?.processExited(status: status) }
         }
-        try process.run()
+        do {
+            try process.run()
+        } catch {
+            // The handler would never be called, and its closure would leak.
+            process.terminationHandler = nil
+            input?.close()
+            input = nil
+            throw error
+        }
+        // Output written before this waits in the pipe.
+        reader = PipeReader(pipe.fileHandleForReading) { [weak self] data in self?.deliver(data) }
         input?.releaseScriptSide()
     }
 
-    /// The outcome still arrives through `onFinish`, as `.killed`.
+    /// SIGTERM to the whole process group, SIGKILL after the grace period. Repeat calls
+    /// do nothing, so closing a tab right after Stop can't cut a cleanup short.
     public func stop() {
-        guard process.isRunning else { return }
-        wasKilled = true
-        process.terminate()
+        let group = process.processIdentifier
+        guard process.isRunning, group > 0, !wasStopped else { return }
+        wasStopped = true
+        killpg(group, SIGTERM)
+        // Also covers children that outlive the shell.
+        Task {
+            try? await Task.sleep(for: .seconds(Self.stopGracePeriod))
+            killpg(group, SIGKILL)
+        }
+    }
+
+    public func kill() {
+        let group = process.processIdentifier
+        guard group > 0, !didFinish else { return }
+        wasStopped = true
+        killpg(group, SIGKILL)
+    }
+
+    public var isStopping: Bool { wasStopped && !didFinish }
+
+    var isGroupAlive: Bool {
+        let group = process.processIdentifier
+        return group > 0 && killpg(group, 0) == 0
+    }
+
+    private func processExited(status: Int32) {
+        guard let reader else { return complete(status: status) }
+        reader.finish { [weak self] in self?.complete(status: status) }
     }
 
     private func complete(status: Int32) {
         guard !didFinish else { return }
         didFinish = true
+        reader = nil
         input?.close()
         input = nil
 
-        pipe.fileHandleForReading.readabilityHandler = nil
-        // Drain what arrived after the last read, or a fast script loses its tail.
-        if let remainder = try? pipe.fileHandleForReading.readToEnd() {
-            deliver(remainder)
-        }
         emit(decoder.finish())
 
-        let outcome: RunOutcome = if wasKilled {
+        let outcome: RunOutcome = if wasStopped {
             .killed
         } else if status == 0 {
             .success

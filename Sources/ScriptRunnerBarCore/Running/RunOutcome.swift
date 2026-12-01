@@ -26,6 +26,7 @@ public enum RunOutcome: Equatable, Codable, Sendable {
 public enum RunDuration {
     public static func string(from interval: TimeInterval) -> String {
         let interval = max(0, interval)
+        // String(format:), not formatted(), which would change with the user's locale.
         // 9.95, not 10: "%.1f" would render 9.97 as "10.0s".
         if interval < 9.95 { return String(format: "%.1fs", interval) }
 

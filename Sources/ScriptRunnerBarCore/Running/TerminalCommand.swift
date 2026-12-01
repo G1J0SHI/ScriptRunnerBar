@@ -1,7 +1,5 @@
 import Foundation
 
-/// Builds the AppleScript that runs a script in a new Terminal window, for
-/// scripts that read input or prompt for sudo, which the app can't give them.
 public enum TerminalCommand {
     /// `cd` first, so the script starts where it would in the app.
     public static func shellCommand(for script: Script, arguments: String) -> String {
