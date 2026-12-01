@@ -65,13 +65,13 @@ struct EnvironmentsSheet: View {
                     drafts.append(environment)
                     selection = environment.id
                 } label: {
-                    Label("Add Environment", systemImage: "plus").labelStyle(.iconOnly).frame(width: 24, height: 20)
+                    IconLabel("Add Environment", systemImage: "plus")
                 }
                 Button {
                     drafts.removeAll { $0.id == selection }
                     selection = drafts.first?.id
                 } label: {
-                    Label("Remove Environment", systemImage: "minus").labelStyle(.iconOnly).frame(width: 24, height: 20)
+                    IconLabel("Remove Environment", systemImage: "minus")
                 }
                 .disabled(selection == nil)
                 Spacer()
@@ -82,7 +82,6 @@ struct EnvironmentsSheet: View {
         .frame(width: 180)
     }
 
-    /// Blank names fall back to something readable; empty rows are dropped.
     private var cleaned: [RequestEnvironment] {
         drafts.enumerated().map { index, environment in
             var environment = environment
@@ -93,7 +92,6 @@ struct EnvironmentsSheet: View {
     }
 }
 
-/// Name, value and "secret" for each variable of one environment.
 private struct VariablesEditor: View {
     @Binding var environment: RequestEnvironment
 
@@ -129,7 +127,7 @@ private struct VariablesEditor: View {
                             Button {
                                 environment.variables.removeAll { $0.id == variable.id }
                             } label: {
-                                Label("Remove \(variable.name)", systemImage: "minus.circle").labelStyle(.iconOnly)
+                                IconLabel("Remove \(variable.name)", systemImage: "minus.circle")
                             }
                             .buttonStyle(.borderless)
                         }

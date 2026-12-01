@@ -1,8 +1,8 @@
 import ScriptRunnerBarCore
 import SwiftUI
 
-/// One script in the list. Run state is read from the model, never stored
-/// here. Every control is always visible: nothing hides behind the pointer.
+/// Run state is read from the model, never stored here. Every control is
+/// always visible: nothing hides behind the pointer.
 struct ScriptRow: View {
     let script: Script
     @Environment(AppModel.self) private var model
@@ -49,7 +49,7 @@ struct ScriptRow: View {
     private var titles: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(script.displayName)
-                .font(.system(size: 13, weight: .medium))
+                .font(.body.weight(.medium))
                 .lineLimit(1)
             // A request named after its own summary would say it twice.
             if let subtitle = script.subtitle, subtitle != script.displayName {
@@ -89,11 +89,10 @@ struct ScriptRow: View {
             "Edit \(script.filename)"
         }
         return Button { model.edit(script) } label: {
-            Label(
+            IconLabel(
                 script.isBuiltIn ? "View source of \(script.displayName)" : "Edit \(script.displayName)",
                 systemImage: script.isBuiltIn ? "doc.text.magnifyingglass" : "square.and.pencil"
             )
-            .labelStyle(.iconOnly)
         }
         .buttonStyle(.borderless)
         .help(help)
@@ -104,8 +103,7 @@ struct ScriptRow: View {
         return Button {
             if script.isBuiltIn { model.hide(script) } else { model.requestDelete(script) }
         } label: {
-            Label(removeTitle, systemImage: script.isBuiltIn ? "eye.slash" : "trash")
-                .labelStyle(.iconOnly)
+            IconLabel(removeTitle, systemImage: script.isBuiltIn ? "eye.slash" : "trash")
         }
         .buttonStyle(.borderless)
         .disabled(running)
@@ -125,11 +123,10 @@ struct ScriptRow: View {
     private var favoriteButton: some View {
         let isFavorite = model.isFavorite(script)
         return Button { model.toggleFavorite(script) } label: {
-            Label(
+            IconLabel(
                 isFavorite ? "Remove \(script.displayName) from Favorites" : "Add \(script.displayName) to Favorites",
                 systemImage: isFavorite ? "star.fill" : "star"
             )
-            .labelStyle(.iconOnly)
             .foregroundStyle(isFavorite ? Color.yellow : Color.secondary)
         }
         .buttonStyle(.borderless)
@@ -152,16 +149,13 @@ struct ScriptRow: View {
         }
 
         return Button { model.toggleRun(script) } label: {
-            Label(label, systemImage: symbol)
-                .labelStyle(.iconOnly)
-                .frame(width: 24, height: 22)
+            IconLabel(label, systemImage: symbol)
         }
         .buttonStyle(.borderless)
         .help(help)
     }
 }
 
-/// Recent and saved arguments, one click from the field.
 private struct ArgumentsMenu: View {
     let script: Script
     @Environment(AppModel.self) private var model
@@ -179,7 +173,7 @@ private struct ArgumentsMenu: View {
             if !recent.isEmpty {
                 Section("Recent") { choices(recent) }
             }
-            if presets.isEmpty && recent.isEmpty {
+            if presets.isEmpty, recent.isEmpty {
                 Text("Arguments you run with appear here")
             }
             Divider()
@@ -193,12 +187,12 @@ private struct ArgumentsMenu: View {
                 Button("Clear Recent") { store.clearRecent(for: script) }
             }
         } label: {
-            Label("Recent and saved arguments", systemImage: "clock.arrow.circlepath")
-                .labelStyle(.iconOnly)
+            IconLabel("Recent and saved arguments", systemImage: "clock.arrow.circlepath")
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .frame(width: 22)
+        // On the Menu itself: AppKit ignores a frame set on a Menu's label.
+        .frame(width: 20, height: 20)
         .help("Recent and saved arguments")
     }
 
@@ -232,7 +226,7 @@ private struct LastRunBadge: View {
                 Color.clear.accessibilityHidden(true)
             }
         }
-        .font(.system(size: 11))
+        .font(.subheadline)
         .frame(width: 14)
     }
 }

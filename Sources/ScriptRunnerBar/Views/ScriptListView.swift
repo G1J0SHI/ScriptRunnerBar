@@ -1,5 +1,6 @@
 import ScriptRunnerBarCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ScriptListView: View {
     @Environment(AppModel.self) private var model
@@ -9,7 +10,7 @@ struct ScriptListView: View {
 
         VStack(spacing: 0) {
             ScriptTabPicker()
-            if model.scriptTab == .requests && !model.isFiltering {
+            if model.scriptTab == .requests, !model.isFiltering {
                 EnvironmentBar()
             }
             scriptList
@@ -46,13 +47,11 @@ struct ScriptListView: View {
             model.toggleRun(script)
             return .handled
         }
-        // A copied curl command pasted onto the list becomes a request.
         .onPasteCommand(of: [.plainText]) { _ in model.pasteRequest() }
         .overlay { EmptyListView() }
     }
 }
 
-/// Which environment fills in requests' `{{placeholders}}`.
 private struct EnvironmentBar: View {
     @Environment(AppModel.self) private var model
 
@@ -77,7 +76,7 @@ private struct EnvironmentBar: View {
     }
 }
 
-/// My Scripts | Built-in | Requests; paused while filtering, which searches all three.
+/// Paused while filtering, which searches all three tabs.
 private struct ScriptTabPicker: View {
     @Environment(AppModel.self) private var model
 
@@ -135,6 +134,7 @@ private struct ScriptContextMenu: View {
                 .disabled(!model.canDelete(script))
         } else {
             Button("Edit Script\u{2026}") { model.edit(script) }
+            Button("Duplicate") { model.duplicate(script) }
             Button("Show in Finder") { model.reveal(script) }
             Button("Copy Path") { model.copyPath(of: script) }
             Divider()
@@ -144,7 +144,6 @@ private struct ScriptContextMenu: View {
     }
 }
 
-/// Nothing to show: no filter matches, or the current tab is empty.
 private struct EmptyListView: View {
     @Environment(AppModel.self) private var model
 
@@ -163,7 +162,7 @@ private struct EmptyListView: View {
                     Text("Copy a request as cURL from your browser\u{2019}s developer tools, Postman or API docs, then paste it here with \u{2318}V.")
                 } actions: {
                     Button("New Request from cURL\u{2026}") { AppAction.newRequest.perform(in: model) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 }
             } else if model.scriptTab == .builtIn {
                 ContentUnavailableView {
@@ -172,19 +171,23 @@ private struct EmptyListView: View {
                     Text("Pick the ones you want. They run straight from ScriptRunnerBar.")
                 } actions: {
                     Button("Choose Built-in Scripts\u{2026}") { AppAction.openToolbox.perform(in: model) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 }
             } else {
                 ContentUnavailableView {
                     Label("No scripts found", systemImage: "terminal")
                 } description: {
-                    Text("in \((model.scriptsDirectory.path as NSString).abbreviatingWithTildeInPath)")
+                    Text("in \(model.scriptsDirectory.abbreviatedPath)")
                 } actions: {
-                    HStack {
-                        Button("Choose Folder\u{2026}") { AppAction.chooseFolder.perform(in: model) }
-                        Button("New Script\u{2026}") { AppAction.newScript.perform(in: model) }
-                        Button("Choose Built-in Scripts\u{2026}") { AppAction.openToolbox.perform(in: model) }
-                            .buttonStyle(.borderedProminent)
+                    GlassEffectContainer(spacing: 8) {
+                        HStack {
+                            Button("Choose Built-in Scripts\u{2026}") { AppAction.openToolbox.perform(in: model) }
+                                .buttonStyle(.glassProminent)
+                            Button("New Script\u{2026}") { AppAction.newScript.perform(in: model) }
+                                .buttonStyle(.glass)
+                            Button("Choose Folder\u{2026}") { AppAction.chooseFolder.perform(in: model) }
+                                .buttonStyle(.glass)
+                        }
                     }
                 }
             }
@@ -192,7 +195,6 @@ private struct EmptyListView: View {
     }
 }
 
-/// Favorites get a star; built-in categories a tinted symbol and badge.
 private struct SectionHeader: View {
     let section: ScriptSection
 

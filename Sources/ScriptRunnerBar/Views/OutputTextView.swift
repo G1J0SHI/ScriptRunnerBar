@@ -3,23 +3,18 @@ import ScriptRunnerBarCore
 import SwiftUI
 
 extension Notification.Name {
-    /// Opens the find bar over the visible output.
     static let findInOutput = Notification.Name("ScriptRunnerBar.findInOutput")
 }
 
-/// A tab's output in an AppKit text view. New output is appended without
-/// laying out what's already there, so long runs stay smooth. It has the
-/// standard find bar, and URLs and existing file paths become links.
+/// A tab's output in an AppKit text view: appends without re-laying out what's
+/// there, with the find bar, and links for URLs and existing file paths.
 struct OutputTextView: NSViewRepresentable {
     let tab: OutputTab
-    /// Passed in (rather than read from `tab` here) so SwiftUI updates the
-    /// view whenever they change.
     let pieceCount: Int
     let generation: Int
     let changedLines: [Int]
     let fontSize: CGFloat
     let scrollToEndRequest: Int
-    /// False while you've scrolled up from the newest output.
     @Binding var isAtBottom: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(isAtBottom: $isAtBottom) }
@@ -51,25 +46,20 @@ struct OutputTextView: NSViewRepresentable {
     final class Coordinator: NSObject {
         private static let changedLineColor = NSColor.systemYellow.withAlphaComponent(0.22)
         private static let links = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-        /// Absolute or home-relative paths; only ones that exist become links.
         private static let paths = try? NSRegularExpression(pattern: #"(?<![\w/~.])~?/[\w.@+\-/]*[\w/]"#)
 
         @Binding private var isAtBottom: Bool
         private weak var scrollView: NSScrollView?
         private weak var textView: NSTextView?
-        /// Touched only on the main actor; nonisolated so deinit can remove them.
-        nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+        private var observers: [NSObjectProtocol] = []
 
         private var tabID: UUID?
         private var generation = -1
         private var fontSize: CGFloat = 0
         private var renderedPieces = 0
-        /// Where link detection resumes: the start of the last unfinished line.
         private var unscannedFrom = 0
         private var highlighted: [Int] = []
         private var scrollToEndRequest = 0
-        /// Stays at the newest output until you scroll up; scrolling back down
-        /// (or Jump to Latest) resumes it.
         private var isFollowing = true
 
         init(isAtBottom: Binding<Bool>) {
@@ -96,7 +86,7 @@ struct OutputTextView: NSViewRepresentable {
             ]
         }
 
-        deinit {
+        isolated deinit {
             observers.forEach(NotificationCenter.default.removeObserver)
         }
 
@@ -135,8 +125,11 @@ struct OutputTextView: NSViewRepresentable {
             guard tab.omittedCount > 0 else { return NSAttributedString() }
             var style = ANSIStyle.plain
             style.isDim = true
+            let kept = tab.discardedCount > 0
+                ? "Copy Tab Output copies the newest \(OutputTab.storedLimit.formatted()) characters"
+                : "Copy Tab Output copies everything"
             return NSAttributedString(
-                string: "[ \(tab.omittedCount) earlier characters not shown; Copy Tab Output copies everything ]\n",
+                string: "[ \(tab.omittedCount) earlier characters not shown; \(kept) ]\n",
                 attributes: ANSIPalette.appKitAttributes(for: style, size: size)
             )
         }
@@ -166,13 +159,13 @@ struct OutputTextView: NSViewRepresentable {
             highlighted = lines
             let wanted = Set(lines)
             var index = 0
-            (storage.string as NSString).enumerateSubstrings(in: NSRange(location: 0, length: storage.length), options: [.byLines, .substringNotRequired]) { _, range, _, _ in
+            let whole = NSRange(location: 0, length: storage.length)
+            (storage.string as NSString).enumerateSubstrings(in: whole, options: [.byLines, .substringNotRequired]) { _, range, _, _ in
                 if wanted.contains(index) { storage.addAttribute(.backgroundColor, value: Self.changedLineColor, range: range) }
                 index += 1
             }
         }
 
-        /// Within a line of the end counts: the text view has a bottom inset.
         private var atBottom: Bool {
             guard let scrollView, let textView else { return true }
             return scrollView.contentView.bounds.maxY >= textView.frame.maxY - 20

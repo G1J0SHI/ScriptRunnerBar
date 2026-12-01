@@ -1,8 +1,7 @@
 import ScriptRunnerBarCore
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// New or edit a saved request: paste (or import) a curl command, see what it
-/// will send, then save it, or save and send it in one go.
 struct RequestSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -108,7 +107,6 @@ struct RequestSheet: View {
     }
 }
 
-/// What the command will send, or why it can't be sent, under the editor.
 private struct RequestPreview: View {
     let parsed: Result<CurlCommand, CurlCommand.ParseError>
     let isEmpty: Bool
@@ -121,8 +119,8 @@ private struct RequestPreview: View {
                     .foregroundStyle(.secondary)
             } else {
                 switch parsed {
-                case let .success(curl): summary(of: curl)
-                case let .failure(error):
+                case .success(let curl): summary(of: curl)
+                case .failure(let error):
                     Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
                 }
@@ -162,7 +160,6 @@ private struct RequestPreview: View {
     }
 }
 
-/// Where each `{{placeholder}}` gets its value when the request is sent.
 private struct PlaceholderStatus: View {
     let command: String
     let environment: RequestEnvironment?
@@ -219,7 +216,6 @@ private func methodColor(_ method: String) -> Color {
     }
 }
 
-/// "POST" in a tinted capsule.
 struct MethodBadge: View {
     let method: String
 
@@ -229,10 +225,7 @@ struct MethodBadge: View {
     }
 }
 
-/// The row icon for a saved request: its method on a tinted tile, like a
-/// built-in's category tile.
 struct RequestIcon: View {
-    /// nil when the command doesn't parse.
     let method: String?
     var size: CGFloat = 28
 

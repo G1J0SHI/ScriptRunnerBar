@@ -1,6 +1,6 @@
+import ScriptRunnerBarCore
 import SwiftUI
 
-/// The Settings window (Command-comma).
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var isChoosingFolder = false
@@ -12,7 +12,7 @@ struct SettingsView: View {
         Form {
             LabeledContent("Scripts folder") {
                 HStack {
-                    Text((model.scriptsDirectory.path as NSString).abbreviatingWithTildeInPath)
+                    Text(model.scriptsDirectory.abbreviatedPath)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -20,17 +20,7 @@ struct SettingsView: View {
                         .accessibilityLabel("Choose scripts folder")
                 }
             }
-            Toggle("Launch at Login", isOn: Binding(
-                get: { model.launchAtLogin },
-                set: { _ in model.toggleLaunchAtLogin() }
-            ))
-            Toggle(isOn: Binding(
-                get: { model.isGlobalHotKeyEnabled },
-                set: { model.setGlobalHotKeyEnabled($0) }
-            )) {
-                Text("Show window with \(GlobalHotKey.displayString) from any app")
-                Text("Opens straight into the filter: type a name, press Return to run it.")
-            }
+            StartupToggles()
             LabeledContent("Run history") {
                 Button("Clear") { model.clearHistory() }
                     .disabled(model.history.records.isEmpty)
