@@ -62,8 +62,8 @@ cd "${REPO_DIR}"
 print_step "Checking requirements"
 
 OS_MAJOR=$(sw_vers -productVersion | cut -d. -f1)
-if (( OS_MAJOR < 15 )); then
-  die "macOS 15 or later required (found $(sw_vers -productVersion))"
+if (( OS_MAJOR < 26 )); then
+  die "macOS 26 or later required (found $(sw_vers -productVersion))"
 fi
 print_ok "macOS $(sw_vers -productVersion)"
 
@@ -74,9 +74,12 @@ if ! command -v swift >/dev/null 2>&1; then
 fi
 
 SWIFT_VERSION="$(swift --version 2>&1 | grep -o 'Swift version [0-9.]*' | head -1)"
-SWIFT_MAJOR="${${SWIFT_VERSION##* }%%.*}"
-if (( ${SWIFT_MAJOR:-0} < 6 )); then
-  print_err "Swift 6 or later required (found ${SWIFT_VERSION:-none})"
+SWIFT_NUMBER="${SWIFT_VERSION##* }"
+SWIFT_MAJOR="${SWIFT_NUMBER%%.*}"
+SWIFT_MINOR=0
+[[ "$SWIFT_NUMBER" == *.* ]] && SWIFT_MINOR="${${SWIFT_NUMBER#*.}%%.*}"
+if (( ${SWIFT_MAJOR:-0} < 6 || (${SWIFT_MAJOR:-0} == 6 && ${SWIFT_MINOR:-0} < 2) )); then
+  print_err "Swift 6.2 or later required (found ${SWIFT_VERSION:-none})"
   print "\n      Update Xcode or the Command Line Tools, then re-run this script.\n"
   exit 1
 fi
