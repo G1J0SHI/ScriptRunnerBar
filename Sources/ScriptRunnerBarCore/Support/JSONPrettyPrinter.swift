@@ -1,7 +1,6 @@
 import Foundation
 
-/// Pretty-prints output lines that are a complete JSON object or array.
-/// Anything else is returned untouched.
+/// Only lines that are a whole JSON object or array; anything else is returned untouched.
 public enum JSONPrettyPrinter {
     public static func prettify(chunk: String) -> String {
         guard chunk.contains("{") || chunk.contains("[") else { return chunk }
