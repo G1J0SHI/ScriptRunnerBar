@@ -17,10 +17,7 @@ final class FolderWatcherTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// Starts watching, performs `change` once the stream is live, and
-    /// fails unless a callback arrives *after* the change. Earlier callbacks
-    /// are ignored: FSEvents may still deliver the test's own setup work
-    /// (creating folders, writing files) after the stream starts.
+    /// Earlier callbacks are ignored: FSEvents may still deliver the test's own setup work.
     private func assertNoticesChange(_ change: @escaping () throws -> Void) throws {
         let noticed = expectation(description: "change noticed")
         noticed.assertForOverFulfill = false
@@ -30,7 +27,6 @@ final class FolderWatcherTests: XCTestCase {
             if changeMade { noticed.fulfill() }
         })
 
-        // Let the stream arm and any setup events drain before changing.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             do {
                 try change()
@@ -60,8 +56,6 @@ final class FolderWatcherTests: XCTestCase {
     }
 
     func testNoticesAFileBecomingExecutable() throws {
-        // chmod +x changes no directory listing, but it's what turns a file
-        // into a script.
         let url = fixture.directory.appendingPathComponent("later.sh")
         try "echo hi".write(to: url, atomically: true, encoding: .utf8)
 

@@ -60,11 +60,11 @@ final class ScriptSectionTests: XCTestCase {
     }
 
     func testBuiltInsComeLastGroupedByCategory() throws {
-        let sections = ScriptSection.sections(of: [
-            try builtIn("git-dashboard.sh"),
+        let sections = try ScriptSection.sections(of: [
+            builtIn("git-dashboard.sh"),
             script("a.sh", in: "PLO"),
-            try builtIn("git-standup.sh"),
-            try builtIn("kill-port.sh"),
+            builtIn("git-standup.sh"),
+            builtIn("kill-port.sh"),
             script("b.sh", in: "Tools"),
         ])
 
@@ -73,12 +73,12 @@ final class ScriptSectionTests: XCTestCase {
     }
 
     func testConsecutiveBuiltInsShareASection() throws {
-        let sections = ScriptSection.sections(of: [try builtIn("git-dashboard.sh"), try builtIn("git-standup.sh")])
+        let sections = try ScriptSection.sections(of: [builtIn("git-dashboard.sh"), builtIn("git-standup.sh")])
         XCTAssertEqual(sections.map(\.scripts.count), [2])
     }
 
     func testAUserFolderNamedLikeACategoryStaysSeparate() throws {
-        let sections = ScriptSection.sections(of: [script("mine.sh", in: "Git"), try builtIn("git-dashboard.sh")])
+        let sections = try ScriptSection.sections(of: [script("mine.sh", in: "Git"), builtIn("git-dashboard.sh")])
 
         XCTAssertEqual(sections.map(\.toolboxCategory), [nil, .git], "a folder name never makes scripts built-in")
         XCTAssertEqual(Set(sections.map(\.id)).count, 2)

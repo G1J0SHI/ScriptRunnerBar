@@ -26,19 +26,19 @@ final class RequestRunnerTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// Python's file server on a free port, which it reports on its first line.
     private func startServer() throws {
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = ["-u", "-c", """
+        let serverScript = """
         import functools, http.server, sys
         handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
         handler.log_message = lambda *args: None
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         print(server.server_address[1])
         server.serve_forever()
-        """, site.directory.path]
+        """
+        process.arguments = ["-u", "-c", serverScript, site.directory.path]
         process.standardOutput = output
         try process.run()
         server = process

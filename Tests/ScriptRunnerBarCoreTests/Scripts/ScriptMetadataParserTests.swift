@@ -49,7 +49,6 @@ final class ScriptMetadataParserTests: XCTestCase {
     }
 
     func testBlankValueIsTreatedAsAbsent() {
-        // "# @name:" with nothing after it should not yield an empty title.
         let metadata = ScriptMetadataParser.parse("# @name:\n# @description:   ")
         XCTAssertNil(metadata.name)
         XCTAssertNil(metadata.description)
@@ -70,7 +69,6 @@ final class ScriptMetadataParserTests: XCTestCase {
     }
 
     func testStopsScanningAtFirstRealCodeLine() {
-        // The directive sits below actual code, so it is not a header.
         let source = """
         #!/bin/zsh
         echo "starting"
@@ -109,7 +107,6 @@ final class ScriptMetadataParserTests: XCTestCase {
     }
 
     func testArgumentsHintIsNotMistakenForAnotherKey() {
-        // "@arguments:" isn't a directive; "@args:" is.
         let metadata = ScriptMetadataParser.parse("# @arguments: nope\n# @description: yes")
         XCTAssertNil(metadata.argumentsHint)
         XCTAssertEqual(metadata.description, "yes")
