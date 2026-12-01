@@ -4,10 +4,8 @@ import ScriptRunnerBarCore
 /// Saved curl requests: the editor, pasting, and the list's request actions.
 /// Storage lives in `RequestLibrary`, whose changes reload the script list.
 extension AppModel {
-    /// The clipboard's text, if it's a curl command that parses.
     private var copiedCurlCommand: String? { Self.curlCommand(in: SystemActions.clipboardText()) }
 
-    /// The text, trimmed, if it's a curl command that parses.
     static func curlCommand(in text: String?) -> String? {
         guard let text, (try? CurlCommand(parsing: text)) != nil else { return nil }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -32,7 +30,6 @@ extension AppModel {
         openRequestEditor(RequestDraft(editing: request))
     }
 
-    /// Saves and selects the request; `run` sends it straight away.
     func saveRequest(_ draft: RequestDraft, andRun run: Bool) {
         guard let request = draft.savedRequest else {
             SystemActions.beep()

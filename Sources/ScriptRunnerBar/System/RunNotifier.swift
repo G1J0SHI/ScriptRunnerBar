@@ -8,17 +8,35 @@ final class RunNotifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated private static let tabKey = "tabID"
 
     private var isAvailable = false
-    /// Called with the tab's id when a notification is clicked.
     var onOpen: ((UUID) -> Void)?
 
-    func requestAuthorization() {
+    private var hasAsked = false
+
+    /// At launch: handles clicks and learns whether notifications are already
+    /// allowed. Doesn't ask: a prompt before anything has run has no context.
+    func start() {
         // The framework throws outside an app bundle (e.g. `swift run`).
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
-            Task { @MainActor in self?.isAvailable = granted }
+        Task { isAvailable = await Self.status(of: center).isAllowed }
+    }
+
+    /// Asks once, when the first run starts: that's when "tell me when it's
+    /// done" makes sense. Does nothing if you've already answered.
+    func askPermissionIfNeeded() {
+        guard !hasAsked, Bundle.main.bundleIdentifier != nil else { return }
+        hasAsked = true
+        let center = UNUserNotificationCenter.current()
+        Task {
+            let status = await Self.status(of: center)
+            guard status == .notDetermined else { return }
+            isAvailable = await (try? center.requestAuthorization(options: [.alert, .sound])) ?? false
         }
+    }
+
+    private static func status(of center: UNUserNotificationCenter) async -> UNAuthorizationStatus {
+        await center.notificationSettings().authorizationStatus
     }
 
     func notifyFinished(scriptName: String, outcome: RunOutcome, tabID: UUID) {
@@ -26,7 +44,7 @@ final class RunNotifier: NSObject, UNUserNotificationCenterDelegate {
         switch outcome {
         case .success: body = "Finished successfully"
         case .failure(let code): body = "Failed with exit code \(code)"
-        case .killed: return  // the user stopped it; no need to tell them
+        case .killed: return // the user stopped it; no need to tell them
         }
         guard isAvailable else { return }
 
@@ -50,8 +68,18 @@ final class RunNotifier: NSObject, UNUserNotificationCenterDelegate {
         [.banner, .sound]
     }
 
+    /// Called off the main actor; `open(tabID:)` hops back to it.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let id = (response.notification.request.content.userInfo[Self.tabKey] as? String).flatMap(UUID.init(uuidString:)) else { return }
-        await MainActor.run { onOpen?(id) }
+        let tabID = response.notification.request.content.userInfo[Self.tabKey] as? String
+        guard let id = tabID.flatMap(UUID.init(uuidString:)) else { return }
+        await open(tabID: id)
     }
+
+    private func open(tabID: UUID) {
+        onOpen?(tabID)
+    }
+}
+
+private extension UNAuthorizationStatus {
+    var isAllowed: Bool { self == .authorized || self == .provisional }
 }

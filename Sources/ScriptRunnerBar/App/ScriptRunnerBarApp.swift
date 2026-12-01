@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Window identifiers, shared by the scene and everything that finds or closes it.
 enum WindowID {
     static let main = "main"
 }
@@ -35,13 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(model: model)
     }
 
-    /// Closing the window leaves the app, and any running script, alive.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
 
     /// No script outlives the app.
     func applicationWillTerminate(_ notification: Notification) {
-        model.stopAll()
+        model.stopAllBeforeQuit()
     }
 }

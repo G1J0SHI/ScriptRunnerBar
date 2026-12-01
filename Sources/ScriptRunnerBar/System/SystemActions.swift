@@ -44,9 +44,8 @@ enum SystemActions {
         if let item, let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
     }
 
-    /// Reopening the app is what a Dock click does, and macOS always honours it;
-    /// `NSApp.activate()` is refused while another app is active. The window follows
-    /// you to the current desktop, but from a full-screen app macOS still switches Space.
+    /// Reopens the app as a Dock click does, which macOS always honours;
+    /// `NSApp.activate()` is refused while another app is active.
     static func showMainWindow() {
         NSApp.windows.first { $0.identifier?.rawValue == WindowID.main }?.collectionBehavior.insert(.moveToActiveSpace)
         NSWorkspace.shared.open(Bundle.main.bundleURL)

@@ -7,7 +7,7 @@ final class GlobalHotKey {
     static let displayString = "\u{2303}\u{2325}\u{2318}R"
     private static let keyCode = UInt32(kVK_ANSI_R)
     private static let modifiers = UInt32(controlKey | optionKey | cmdKey)
-    private static let signature: OSType = 0x5352_4252  // "SRBR"
+    private static let signature: OSType = "SRBR".utf8.reduce(0) { $0 << 8 | OSType($1) }
 
     private let onPress: @MainActor () -> Void
     private var hotKey: EventHotKeyRef?

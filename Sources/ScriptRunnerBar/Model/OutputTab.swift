@@ -2,24 +2,22 @@ import ScriptRunnerBarCore
 import SwiftUI
 
 /// One run's output. Each run gets its own tab, so concurrent runs never
-/// interleave; a repeating tab reruns in place and remembers what changed.
-@MainActor @Observable
+/// interleave; Run Again and repeats rerun in place and show what changed.
+@Observable
+@MainActor
 final class OutputTab: Identifiable {
-    /// A chunk as printed, with its terminal style.
     struct Piece {
         let text: String
         let style: ANSIStyle
     }
 
-    /// The view appends to a text view, so this is generous; past it the oldest
-    /// pieces are dropped from display. `text` keeps everything for copying.
     static let renderLimit = 2_000_000
+    static let storedLimit = 20_000_000
 
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss"
-        return formatter
-    }()
+    private static let timeFormat = Date.VerbatimFormatStyle(
+        format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+        timeZone: .autoupdatingCurrent, calendar: .autoupdatingCurrent
+    )
 
     private static let inputStyle: ANSIStyle = {
         var style = ANSIStyle.plain
@@ -34,39 +32,30 @@ final class OutputTab: Identifiable {
     let arguments: String
     private let scriptName: String
     private(set) var startedAt = Date()
-    /// Everything printed, without styling: what Copy Tab Output copies.
-    private(set) var text = ""
-    /// What's drawn, appended to in place.
+    private var stored = BoundedText(limit: OutputTab.storedLimit)
+    var text: String { stored.value }
+    var discardedCount: Int { stored.discardedCount }
     private(set) var pieces: [Piece] = []
-    /// Bumped whenever `pieces` changes other than by appending, so the view
-    /// knows to redraw from scratch rather than append.
     private(set) var generation = 0
     private(set) var omittedCount = 0
     private var displayedCount = 0
-    /// nil while running.
     private(set) var outcome: RunOutcome?
-    /// How the previous run of a repeating tab ended.
     private(set) var previousOutcome: RunOutcome?
     private(set) var duration: TimeInterval?
 
-    // MARK: Repeating
+    // MARK: - Repeating
 
-    /// Rerun this often after each run ends; nil runs once.
     var repeatInterval: TimeInterval?
     private(set) var runNumber = 1
-    /// When the next repeat starts, while waiting for it.
     var nextRunAt: Date?
-    /// Lines (of this run's output) that weren't in the previous run's.
     private(set) var changedLines: [Int] = []
-    /// Output without the summary line, to compare with the next run.
     private var outputBeforeSummary = ""
     private var previousOutput: String?
 
-    /// The run printing into this tab, so closing the tab stops exactly it.
     @ObservationIgnored weak var run: ScriptRun?
 
     init(script: Script, arguments: String) {
-        let path = (script.url.path as NSString).abbreviatingWithTildeInPath
+        let path = script.url.abbreviatedPath
         let trimmedArguments = arguments.trimmingCharacters(in: .whitespaces)
         command = trimmedArguments.isEmpty ? path : "\(path) \(trimmedArguments)"
         shebang = script.shebang
@@ -75,21 +64,21 @@ final class OutputTab: Identifiable {
         self.arguments = arguments
     }
 
-    var title: String { "\(scriptName) @ \(Self.timeFormatter.string(from: startedAt))" }
+    private var startTime: String { startedAt.formatted(Self.timeFormat) }
+
+    var title: String { "\(scriptName) @ \(startTime)" }
 
     var detailLine: String {
         let repeating = repeatInterval.map { "Run \(runNumber), every \(RunDuration.string(from: $0))" }
-        return [shebang.map { "#!\($0)" }, "Started \(Self.timeFormatter.string(from: startedAt))", repeating]
-            .compactMap { $0 }.joined(separator: " \u{00B7} ")
+        return [shebang.map { "#!\($0)" }, "Started \(startTime)", repeating]
+            .compactMap(\.self).joined(separator: " \u{00B7} ")
     }
 
     var isFinished: Bool { outcome != nil }
     var isRepeating: Bool { repeatInterval != nil }
-    /// True while the run can read what's typed into the input field.
     var acceptsInput: Bool { !isFinished && !isInputClosed && run?.acceptsInput == true }
     private var isInputClosed = false
 
-    /// A filename for Save Output: "deploy 14-02-09.log".
     var suggestedFilename: String {
         title.replacingOccurrences(of: " @ ", with: " ").replacingOccurrences(of: ":", with: "-") + ".log"
     }
@@ -98,7 +87,7 @@ final class OutputTab: Identifiable {
         for run in runs {
             let piece = JSONPrettyPrinter.prettify(chunk: run.text)
             guard !piece.isEmpty else { continue }
-            text += piece
+            stored.append(piece)
             pieces.append(Piece(text: piece, style: run.style))
             displayedCount += piece.count
         }
@@ -125,7 +114,7 @@ final class OutputTab: Identifiable {
     }
 
     func clear() {
-        text = ""
+        stored.removeAll()
         pieces = []
         displayedCount = 0
         omittedCount = 0
@@ -143,9 +132,8 @@ final class OutputTab: Identifiable {
         append("\n\(outcome.summaryLine(duration: duration))\n")
     }
 
-    /// Clears the tab for the next run of a repeat, keeping this run's output
-    /// to compare against.
-    func prepareForRepeat() {
+    /// Clears the tab for another run in it, keeping this run's output to compare against.
+    func prepareForNextRun() {
         previousOutput = outputBeforeSummary
         previousOutcome = outcome
         clear()

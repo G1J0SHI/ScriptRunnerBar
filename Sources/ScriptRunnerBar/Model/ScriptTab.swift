@@ -1,6 +1,5 @@
 import ScriptRunnerBarCore
 
-/// The script list's tabs: the user's files, the built-ins, saved curl requests.
 enum ScriptTab: CaseIterable, Identifiable {
     case mine, builtIn, requests
 
