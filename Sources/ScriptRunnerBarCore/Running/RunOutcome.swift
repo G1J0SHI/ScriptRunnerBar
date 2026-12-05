@@ -13,6 +13,19 @@ public enum RunOutcome: Equatable, Codable, Sendable {
         }
     }
 
+    public var hint: String? {
+        guard case .failure(let code) = self else { return nil }
+        return switch code {
+        case 126: "The file isn't executable. Try: chmod +x <script>"
+        case 127: "A command in the script wasn't found. Check it is installed and on your PATH."
+        case 130: "Interrupted (Control-C)."
+        case 137: "Killed (SIGKILL), often by the system running out of memory."
+        case 143: "Terminated (SIGTERM)."
+        case 2: "Misuse of a shell command, or a script's own usage error."
+        default: nil
+        }
+    }
+
     public func summaryLine(duration: TimeInterval) -> String {
         let elapsed = RunDuration.string(from: duration)
         return switch self {

@@ -4,36 +4,37 @@ import Foundation
 /// order, and `onFinish` fires exactly once.
 @MainActor
 public final class ScriptRun {
-    static let stopGracePeriod: TimeInterval = 2
+    static let stopGracePeriod = ProcessGroup.stopGracePeriod
 
     public let script: Script
     let startedAt = Date()
 
-    var onOutput: (@MainActor ([StyledText]) -> Void)?
+    var onOutput: (@MainActor ([TerminalToken]) -> Void)?
     var onFinish: (@MainActor (RunOutcome) -> Void)?
 
-    private let process = Process()
+    private let process: Process
     private let pipe = Pipe()
     private var reader: PipeReader?
     private var input: InputTerminal?
+    private var pipedInput: PipedInput.Sender?
     private var inputEnded = false
     private var decoder = UTF8StreamDecoder()
     private var ansi = ANSIParser()
     private var didFinish = false
     private(set) var wasStopped = false
+    private var wasInterrupted = false
 
-    init(script: Script, arguments: String) {
+    /// With `pipedText`, the script reads that on standard input (and gets `SRB_INPUT=stdin`) instead of typing.
+    init(script: Script, arguments: String, trace: Bool = false, environment: UserEnvironment = UserEnvironment(), pipedText: String? = nil) {
         self.script = script
-
-        let command = ShellCommand.command(for: script, arguments: arguments)
-        process.executableURL = URL(fileURLWithPath: ShellCommand.shellPath)
-        process.arguments = ShellCommand.arguments(for: command)
-        process.environment = ShellCommand.environment(from: ProcessInfo.processInfo.environment)
-        process.currentDirectoryURL = script.workingDirectory
+        let variables = environment.applying(to: ProcessInfo.processInfo.environment)
+        process = ScriptLauncher.configuredProcess(for: script, arguments: arguments, trace: trace, environment: variables)
         // One pipe for both streams keeps output and errors in the order printed.
         process.standardOutput = pipe
         process.standardError = pipe
-        if script.isUserFile, let terminal = InputTerminal() {
+        if let pipedText {
+            pipedInput = PipedInput.attach(pipedText, to: process)
+        } else if script.isUserFile, let terminal = InputTerminal() {
             process.standardInput = terminal.scriptSide
             input = terminal
         } else {
@@ -71,8 +72,11 @@ public final class ScriptRun {
             process.terminationHandler = nil
             input?.close()
             input = nil
+            pipedInput?.cancel()
             throw error
         }
+        pipedInput?.send()
+        pipedInput = nil
         // Output written before this waits in the pipe.
         reader = PipeReader(pipe.fileHandleForReading) { [weak self] data in self?.deliver(data) }
         input?.releaseScriptSide()
@@ -84,12 +88,15 @@ public final class ScriptRun {
         let group = process.processIdentifier
         guard process.isRunning, group > 0, !wasStopped else { return }
         wasStopped = true
-        killpg(group, SIGTERM)
-        // Also covers children that outlive the shell.
-        Task {
-            try? await Task.sleep(for: .seconds(Self.stopGracePeriod))
-            killpg(group, SIGKILL)
-        }
+        ProcessGroup.terminate(group)
+    }
+
+    /// SIGINT to the whole group, like Control-C in Terminal. Unlike `stop()`, a script may handle it and keep going.
+    public func interrupt() {
+        let group = process.processIdentifier
+        guard process.isRunning, group > 0, !didFinish else { return }
+        wasInterrupted = true
+        killpg(group, SIGINT)
     }
 
     public func kill() {
@@ -106,6 +113,8 @@ public final class ScriptRun {
         return group > 0 && killpg(group, 0) == 0
     }
 
+    // MARK: - Private
+
     private func processExited(status: Int32) {
         guard let reader else { return complete(status: status) }
         reader.finish { [weak self] in self?.complete(status: status) }
@@ -120,7 +129,7 @@ public final class ScriptRun {
 
         emit(decoder.finish())
 
-        let outcome: RunOutcome = if wasStopped {
+        let outcome: RunOutcome = if wasStopped || (wasInterrupted && status != 0) {
             .killed
         } else if status == 0 {
             .success
@@ -135,8 +144,8 @@ public final class ScriptRun {
     }
 
     private func emit(_ text: String) {
-        let runs = ansi.parse(text)
-        guard !runs.isEmpty else { return }
-        onOutput?(runs)
+        let tokens = ansi.parseTokens(text)
+        guard !tokens.isEmpty else { return }
+        onOutput?(tokens)
     }
 }

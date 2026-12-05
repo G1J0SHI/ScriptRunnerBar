@@ -17,17 +17,21 @@ public final class RunCoordinator {
         activeRuns.first { $0.script.id == script.id }
     }
 
-    /// `onFinish` sees the run already removed from `activeRuns`.
+    /// `onFinish` sees the run already removed from `activeRuns`. With `input`, the script reads that text on standard
+    /// input, as when another run's output is sent to it.
     @discardableResult
     public func start(
         _ script: Script,
         arguments: String,
-        onOutput: @escaping @MainActor ([StyledText]) -> Void,
+        trace: Bool = false,
+        environment: UserEnvironment = UserEnvironment(),
+        input: String? = nil,
+        onOutput: @escaping @MainActor ([TerminalToken]) -> Void,
         onFinish: @escaping @MainActor (RunOutcome, TimeInterval) -> Void
     ) throws -> ScriptRun {
         guard activeRun(for: script) == nil else { throw StartError.alreadyRunning }
 
-        let run = ScriptRun(script: script, arguments: arguments)
+        let run = ScriptRun(script: script, arguments: arguments, trace: trace, environment: environment, pipedText: input)
         let startedAt = run.startedAt
         run.onOutput = onOutput
         // Weak `run`: it owns this closure.
