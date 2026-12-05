@@ -5,7 +5,7 @@ public struct Script: Equatable, Identifiable, Sendable {
     public let url: URL
     public let isExecutable: Bool
     public let shebang: String?
-    let group: String?
+    public let group: String?
     let metadata: ScriptMetadata
     public let builtIn: ToolboxScript?
     public let request: SavedRequest?
@@ -45,13 +45,30 @@ public struct Script: Equatable, Identifiable, Sendable {
     public var displayName: String { metadata.name ?? filename }
     public var subtitle: String? { metadata.description }
     public var argumentsHint: String? { metadata.argumentsHint }
+    public var argumentSpecs: [ArgumentSpec] { metadata.arguments }
     public var confirmationPrompt: String? { metadata.confirmation }
+
+    public var requiredTools: [String] {
+        var seen = Set<String>()
+        return metadata.requires.flatMap { $0.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init) }
+            .filter { seen.insert($0).inserted }
+    }
+
+    public var scheduleSpecs: [String] { metadata.schedules }
+    public var exposesToAssistants: Bool { metadata.exposesToAssistants }
+    public var wantsTerminal: Bool { metadata.wantsTerminal }
+    public var watchPaths: [String] { metadata.watches }
+    public var outputRules: OutputRules { OutputRules(highlights: metadata.highlights, notifications: metadata.notifications) }
     public var isBuiltIn: Bool { builtIn != nil }
     public var isRequest: Bool { request != nil }
     public var isUserFile: Bool { !isBuiltIn && !isRequest }
 
     public var workingDirectory: URL {
-        isUserFile ? url.deletingLastPathComponent() : FileManager.default.homeDirectoryForCurrentUser
+        if isUserFile, let custom = metadata.workingDirectory {
+            let expanded = (custom as NSString).expandingTildeInPath
+            return URL(fileURLWithPath: expanded, relativeTo: url.deletingLastPathComponent()).standardizedFileURL
+        }
+        return isUserFile ? url.deletingLastPathComponent() : FileManager.default.homeDirectoryForCurrentUser
     }
 
     public func prepareToRun() throws {

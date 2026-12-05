@@ -30,7 +30,8 @@ public enum ScriptCreator {
         named rawName: String,
         description: String = "",
         language: ScriptLanguage,
-        in directory: URL
+        in directory: URL,
+        body: String? = nil
     ) throws -> URL {
         let name = rawName.trimmingCharacters(in: .whitespaces)
         guard let filename = filename(for: name, language: language) else { throw CreationError.invalidName }
@@ -40,7 +41,7 @@ public enum ScriptCreator {
             throw CreationError.alreadyExists(destination)
         }
 
-        let body = language.template(name: name, description: description)
+        let body = language.template(name: name, description: description, body: body)
         do {
             // Executable, or discovery wouldn't list it as runnable.
             try ScriptFile.write(body, to: destination, permissions: 0o755)
