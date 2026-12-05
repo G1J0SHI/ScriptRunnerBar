@@ -4,16 +4,8 @@ import XCTest
 /// Only scripts that leave the clipboard alone run here, so the suite never replaces what you copied.
 @MainActor
 final class BuiltInBehaviourTests: XCTestCase {
-    private func runBuiltIn(_ filename: String, _ arguments: String = "") throws -> FinishedRun {
-        let cache = try ScriptFixture()
-        let tool = try XCTUnwrap(Toolbox.scripts.first { $0.filename == filename }, "no built-in named \(filename)")
-        let run = try runToCompletion(Script(builtIn: tool, cachedIn: cache.directory), arguments: arguments)
-        if run.output.contains("xcode-select") { throw XCTSkip("python3 isn't installed") }
-        return run
-    }
-
     func testABuiltInRunsStraightFromTheApp() throws {
-        let run = try runBuiltIn("timestamp.py", "1714564800")
+        let run = try runBuiltIn("timestamp.py", rawArguments: "1714564800")
 
         XCTAssertEqual(run.outcome, .success, run.output)
         XCTAssertTrue(run.output.contains("2024-05-01T12:00:00+00:00"), run.output)
@@ -29,7 +21,7 @@ final class BuiltInBehaviourTests: XCTestCase {
     }
 
     func testColorConverterShowsEveryFormatAndTheContrast() throws {
-        let run = try runBuiltIn("color-converter.py", "'#ff8800'")
+        let run = try runBuiltIn("color-converter.py", rawArguments: "'#ff8800'")
 
         XCTAssertEqual(run.outcome, .success, run.output)
         for expected in ["#FF8800", "rgb(255, 136, 0)", "hsl(32, 100%, 50%)", "Color(red: 1.000, green: 0.533, blue: 0.000)", "8.77 : 1"] {
@@ -38,19 +30,19 @@ final class BuiltInBehaviourTests: XCTestCase {
     }
 
     func testColorConverterReadsRGBAndHSLToo() throws {
-        let fromRGB = try runBuiltIn("color-converter.py", "'rgb(255, 136, 0)'")
-        let fromHSL = try runBuiltIn("color-converter.py", "'hsl(32, 100%, 50%)'")
+        let fromRGB = try runBuiltIn("color-converter.py", rawArguments: "'rgb(255, 136, 0)'")
+        let fromHSL = try runBuiltIn("color-converter.py", rawArguments: "'hsl(32, 100%, 50%)'")
 
         XCTAssertTrue(fromRGB.output.contains("#FF8800"), fromRGB.output)
         XCTAssertTrue(fromHSL.output.contains("#FF8800"), fromHSL.output)
     }
 
     func testColorConverterRejectsNonsenseWithTheUsageExitCode() throws {
-        XCTAssertEqual(try runBuiltIn("color-converter.py", "nonsense").outcome, .failure(exitCode: 64))
+        XCTAssertEqual(try runBuiltIn("color-converter.py", rawArguments: "nonsense").outcome, .failure(exitCode: 64))
     }
 
     func testRegexTesterReportsMatchesPositionsAndNamedGroups() throws {
-        let run = try runBuiltIn("regex-test.py", "'(?P<year>\\d{4})-(\\d{2})' 'on 2024-05-01 and 2023-12-31'")
+        let run = try runBuiltIn("regex-test.py", rawArguments: "'(?P<year>\\d{4})-(\\d{2})' 'on 2024-05-01 and 2023-12-31'")
 
         XCTAssertEqual(run.outcome, .success, run.output)
         XCTAssertTrue(run.output.contains("2 matches"), run.output)
@@ -59,13 +51,13 @@ final class BuiltInBehaviourTests: XCTestCase {
     }
 
     func testRegexTesterTreatsNoMatchAsAnAnswerAndABadPatternAsAnError() throws {
-        XCTAssertEqual(try runBuiltIn("regex-test.py", "zzz abc").outcome, .success, "no match is a normal result")
-        XCTAssertEqual(try runBuiltIn("regex-test.py", "'(' abc").outcome, .failure(exitCode: 1), "an invalid regex is an error")
+        XCTAssertEqual(try runBuiltIn("regex-test.py", rawArguments: "zzz abc").outcome, .success, "no match is a normal result")
+        XCTAssertEqual(try runBuiltIn("regex-test.py", rawArguments: "'(' abc").outcome, .failure(exitCode: 1), "an invalid regex is an error")
         XCTAssertEqual(try runBuiltIn("regex-test.py").outcome, .failure(exitCode: 64), "no pattern at all is a usage error")
     }
 
     func testConvertCaseShowsEveryStyle() throws {
-        let run = try runBuiltIn("convert-case.py", "parseHTTPResponse")
+        let run = try runBuiltIn("convert-case.py", rawArguments: "parseHTTPResponse")
 
         XCTAssertEqual(run.outcome, .success, run.output)
         for expected in ["parse_http_response", "parse-http-response", "PARSE_HTTP_RESPONSE", "ParseHttpResponse"] {
@@ -74,7 +66,7 @@ final class BuiltInBehaviourTests: XCTestCase {
     }
 
     func testEncodeDecodeRefusesWhatItCannotReadInsteadOfPrintingGarbage() throws {
-        XCTAssertEqual(try runBuiltIn("encode-decode.py", "decode @@@").outcome, .failure(exitCode: 1))
+        XCTAssertEqual(try runBuiltIn("encode-decode.py", rawArguments: "decode @@@").outcome, .failure(exitCode: 1))
         XCTAssertEqual(try runBuiltIn("encode-decode.py").outcome, .failure(exitCode: 64), "encode or decode must be named")
     }
 }

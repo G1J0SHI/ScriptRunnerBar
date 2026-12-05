@@ -95,7 +95,7 @@ final class ScriptRunTests: XCTestCase {
         var runs: [StyledText] = []
         _ = try execute(script) { run in
             let collect = run.onOutput
-            run.onOutput = { runs += $0; collect?($0) }
+            run.onOutput = { runs += $0.runs; collect?($0) }
         }
 
         let red = try XCTUnwrap(runs.first { $0.text == "red" })
@@ -108,6 +108,19 @@ final class ScriptRunTests: XCTestCase {
     func testReportsNonZeroExitCode() throws {
         let script = try fixture.makeScript("fail.sh", "#!/bin/zsh\nexit 3")
         XCTAssertEqual(try execute(script).outcome, .failure(exitCode: 3))
+    }
+
+    /// macOS's login profile runs path_helper, which used to push these behind /usr/bin, so they couldn't override a
+    /// system tool. Run through the real login shell, an extra folder's `sw_vers` must win over /usr/bin/sw_vers.
+    func testExtraPATHFoldersFromSettingsComeBeforeTheSystemFolders() throws {
+        try fixture.makeFile("bin/sw_vers", contents: "#!/bin/sh\necho from-the-extra-folder")
+        let script = try fixture.makeScript("which.sh", "#!/bin/zsh\nsw_vers\nexit 3")
+        let environment = UserEnvironment(extraPath: [fixture.directory.appendingPathComponent("bin").path])
+
+        let run = try runToCompletion(script, environment: environment)
+
+        XCTAssertTrue(run.output.contains("from-the-extra-folder"), run.output)
+        XCTAssertEqual(run.outcome, .failure(exitCode: 3), "the script's own exit status still comes through")
     }
 
     func testPassesArgumentsThrough() throws {

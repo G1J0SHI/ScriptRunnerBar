@@ -33,9 +33,11 @@ final class ShellWordsTests: XCTestCase {
     }
 
     func testRefusesAnythingThatWouldRunAnotherCommand() {
-        for (text, syntax) in [("curl x | jq .", "|"), ("curl x; rm y", ";"), ("curl x > out", ">"), ("curl $(whoami)", "$(\u{2026})"),
-                               ("curl `id`", "`\u{2026}`"), ("curl \"$(id)\"", "$(\u{2026})")]
-        {
+        let cases = [
+            ("curl x | jq .", "|"), ("curl x; rm y", ";"), ("curl x > out", ">"), ("curl $(whoami)", "$(\u{2026})"),
+            ("curl `id`", "`\u{2026}`"), ("curl \"$(id)\"", "$(\u{2026})"),
+        ]
+        for (text, syntax) in cases {
             XCTAssertThrowsError(try ShellWords.split(text), text) { error in
                 XCTAssertEqual(error as? ShellWords.SplitError, .unsupported(syntax), text)
             }

@@ -36,7 +36,9 @@ final class ShellCommandTests: XCTestCase {
     }
 
     func testRunsAsALoginShellSoProfilePATHIsLoaded() {
-        XCTAssertEqual(ShellCommand.arguments(for: "echo hi"), ["-l", "-c", "echo hi"])
+        let arguments = ShellCommand.arguments(for: "echo hi")
+        XCTAssertEqual(arguments.prefix(2), ["-l", "-c"])
+        XCTAssertTrue(arguments[2].hasSuffix("; echo hi"), arguments[2])
     }
 
     func testQuotesAPlainPath() {
