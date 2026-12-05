@@ -25,7 +25,7 @@ final class UTF8StreamDecoderTests: XCTestCase {
 
     func testReassemblesAFourByteCharacterSplitAtEveryPoint() {
         let dog = "\u{1F436}"
-        let bytes = Array(dog.utf8) // F0 9F 90 B6
+        let bytes = Array(dog.utf8)
         XCTAssertEqual(bytes.count, 4)
 
         for cut in 1..<bytes.count {

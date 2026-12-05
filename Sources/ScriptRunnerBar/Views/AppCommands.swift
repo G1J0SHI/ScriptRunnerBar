@@ -35,6 +35,8 @@ struct AppCommands: Commands {
         CommandGroup(after: .textEditing) {
             ActionButton(action: .find, model: model)
             ActionButton(action: .findInOutput, model: model)
+            ActionButton(action: .quickRun, model: model)
+            ActionButton(action: .searchScripts, model: model)
             ActionButton(action: .toggleFavorite, model: model)
         }
 
@@ -42,6 +44,7 @@ struct AppCommands: Commands {
             ActionButton(action: .showMyScripts, model: model)
             ActionButton(action: .showBuiltIns, model: model)
             ActionButton(action: .showRequests, model: model)
+            ActionButton(action: .showHistory, model: model)
             Divider()
             ActionButton(action: .biggerText, model: model)
             ActionButton(action: .smallerText, model: model)
@@ -54,16 +57,24 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Run") {
+            ActionButton(action: .openShell, model: model)
+            Divider()
             ActionButton(action: .runAgain, model: model)
+            ActionButton(action: .interrupt, model: model)
             ActionButton(action: .stopAll, model: model)
             Divider()
             ActionButton(action: .copyOutput, model: model)
+            ActionButton(action: .copyOutputAsMarkdown, model: model)
+            ActionButton(action: .sendOutput, model: model)
             ActionButton(action: .clearOutput, model: model)
             Divider()
             ActionButton(action: .nextTab, model: model)
             ActionButton(action: .previousTab, model: model)
             ActionButton(action: .closeTab, model: model)
             ActionButton(action: .closeFinishedTabs, model: model)
+            Divider()
+            ActionButton(action: .pinTab, model: model)
+            ActionButton(action: .compareWithPinned, model: model)
         }
     }
 }

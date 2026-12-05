@@ -39,12 +39,32 @@ final class RunNotifier: NSObject, UNUserNotificationCenterDelegate {
         await center.notificationSettings().authorizationStatus
     }
 
+    /// A `# @notify` rule matched the script's output.
+    func notifyMatch(scriptName: String, text: String, tabID: UUID) {
+        guard isAvailable else { return }
+        let content = UNMutableNotificationContent()
+        content.title = scriptName
+        content.body = "Output contains \u{201C}\(text)\u{201D}"
+        content.sound = .default
+        content.userInfo = [Self.tabKey: tabID.uuidString]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
+    func notifyChain(name: String, succeeded: Bool, stoppedAt step: String?) {
+        guard isAvailable else { return }
+        let content = UNMutableNotificationContent()
+        content.title = name
+        content.body = succeeded ? "Chain finished" : "Chain stopped at \(step ?? "a step")"
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
     func notifyFinished(scriptName: String, outcome: RunOutcome, tabID: UUID) {
         let body: String
         switch outcome {
         case .success: body = "Finished successfully"
         case .failure(let code): body = "Failed with exit code \(code)"
-        case .killed: return // the user stopped it; no need to tell them
+        case .killed: return
         }
         guard isAvailable else { return }
 

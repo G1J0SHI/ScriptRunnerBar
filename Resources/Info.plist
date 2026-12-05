@@ -13,15 +13,63 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.1.0</string>
+	<string>3.0.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.ScriptRunnerBar.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>scriptrunnerbar</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
-	<string>4</string>
+	<string>5</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Run a Script with ScriptRunnerBar</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>runScriptWithFiles</string>
+			<key>NSPortName</key>
+			<string>ScriptRunnerBar</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Send Text to a ScriptRunnerBar Script</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>sendTextToScript</string>
+			<key>NSPortName</key>
+			<string>ScriptRunnerBar</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.utf8-plain-text</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>ScriptRunnerBar opens Terminal to run scripts.</string>
+	<string>ScriptRunnerBar asks Terminal or iTerm to open a window and run your script.</string>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
 	<key>NSSupportsSuddenTermination</key>

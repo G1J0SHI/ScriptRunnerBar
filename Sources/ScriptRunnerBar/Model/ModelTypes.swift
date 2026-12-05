@@ -70,7 +70,35 @@ struct RequestDraft: Identifiable {
 struct ScriptEditorDraft: Identifiable {
     let script: Script
     let source: Script.Source
+    var line: Int?
     var id: Script.ID { script.id }
+}
+
+/// A link waiting for a yes: what it would run, and with exactly which command line.
+struct PendingLink: Identifiable {
+    let id = UUID()
+    let link: ScriptLink
+    let script: Script?
+    let commandLine: String
+}
+
+/// Text a script reads on standard input: another run's output ("Send Output To…"), or text dropped or sent to it.
+struct PipedOutput {
+    let text: String
+    let source: String
+}
+
+/// What a script is about to be handed from outside its own arguments, while the ⌘P sheet picks the script.
+enum ScriptInput {
+    case text(PipedOutput)
+    case files([URL])
+
+    var noun: String {
+        switch self {
+        case .text: "the text"
+        case .files(let urls): urls.count == 1 ? "\u{201C}\(urls[0].lastPathComponent)\u{201D}" : "\(urls.count) files"
+        }
+    }
 }
 
 /// A run waiting on its script's `@confirm` question.
@@ -78,5 +106,7 @@ struct PendingRun: Identifiable {
     let id = UUID()
     let script: Script
     let arguments: String
+    var trace = false
     var tab: OutputTab?
+    var piped: PipedOutput?
 }

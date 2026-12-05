@@ -24,7 +24,8 @@ public struct ToolboxScript: Identifiable, Equatable, Sendable {
     init(_ category: ToolboxCategory, _ filename: String, _ contents: String) {
         self.category = category
         self.filename = filename
-        self.contents = contents
+        // A Swift raw string drops the final newline; a script file should end with one.
+        self.contents = contents.hasSuffix("\n") ? contents : contents + "\n"
         metadata = ScriptMetadataParser.parse(contents)
     }
 
@@ -70,9 +71,36 @@ public enum Toolbox {
     }
 }
 
-/// The scripts themselves, one file per theme. Each script names its own
-/// category, so this order only decides the order within a category.
+/// A built-in as its catalog file writes it. It has no category of its own: it takes the category of the catalog that
+/// lists it, so a script can't sit with one category and claim another.
+struct ToolboxSource {
+    let filename: String
+    let contents: String
+
+    init(_ filename: String, _ contents: String) {
+        self.filename = filename
+        self.contents = contents
+    }
+}
+
+/// The scripts themselves, in `Catalog/`: one file per category, named after it. The order of the categories is the order
+/// in the list, and a script takes the category of the file that lists it.
 enum ToolboxCatalog {
-    static let all: [ToolboxScript] = git + dev + xcode + connection + network + data + text + generate + files
-        + system + diskUsage + clipboard + productivity
+    static let all: [ToolboxScript] = ToolboxCategory.allCases.flatMap { category in
+        sources(for: category).map { ToolboxScript(category, $0.filename, $0.contents) }
+    }
+
+    /// Exhaustive, so a new category without a catalog file doesn't compile.
+    static func sources(for category: ToolboxCategory) -> [ToolboxSource] {
+        switch category {
+        case .git: git
+        case .dev: dev
+        case .xcode: xcode
+        case .network: network
+        case .text: text
+        case .files: files
+        case .system: system
+        case .productivity: productivity
+        }
+    }
 }

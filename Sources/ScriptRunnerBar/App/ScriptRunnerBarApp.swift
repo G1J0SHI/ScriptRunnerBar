@@ -28,14 +28,22 @@ struct ScriptRunnerBarApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private var statusItem: StatusItemController?
+    private lazy var services = ServicesProvider(model: model)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.start()
         statusItem = StatusItemController(model: model)
+        NSApp.servicesProvider = services
+        NSUpdateDynamicServices()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    /// `scriptrunnerbar://` links, from Raycast, Shortcuts, a browser or `srb`.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { model.handle(url) }
     }
 
     /// No script outlives the app.

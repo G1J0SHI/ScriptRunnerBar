@@ -35,7 +35,6 @@ struct OnboardingSheet: View {
         .scriptsFolderPicker(isPresented: $isChoosingFolder, model: model)
         .appAlert(model)
         .onAppear { shownBuiltIns = Set(Toolbox.scripts.filter(model.isShown).map(\.id)) }
-        // However it closes, Done or Esc, the ticks aren't lost.
         .onDisappear { model.showBuiltIns(shownBuiltIns) }
     }
 

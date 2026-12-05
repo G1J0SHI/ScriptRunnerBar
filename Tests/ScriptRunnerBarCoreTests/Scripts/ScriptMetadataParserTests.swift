@@ -79,7 +79,7 @@ final class ScriptMetadataParserTests: XCTestCase {
     }
 
     func testIgnoresDirectivesBeyondTheLineLimit() {
-        let padding = String(repeating: "# filler\n", count: 25)
+        let padding = String(repeating: "# filler\n", count: 45)
         let metadata = ScriptMetadataParser.parse(padding + "# @name: Way Down There")
         XCTAssertNil(metadata.name)
     }

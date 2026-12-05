@@ -5,11 +5,13 @@ import Foundation
 enum ShellCommand {
     static let shellPath = "/bin/zsh"
 
-    /// A login shell reads `~/.zprofile` (where PATH setup belongs). Not `-i`:
-    /// `~/.zshrc` prompt themes would print into every run's output.
+    /// A login shell reads `~/.zprofile` but not `~/.zshrc` (no prompt themes in the output).
+    /// `path_helper` reorders PATH, so the folders added in Settings are put back in front afterwards.
     static func arguments(for command: String) -> [String] {
-        ["-l", "-c", command]
+        ["-l", "-c", "PATH=\"${\(preferredPathVariable):+$\(preferredPathVariable):}$PATH\"; \(command)"]
     }
+
+    static let preferredPathVariable = "SCRIPTRUNNERBAR_PATH"
 
     private static let extraPathFolders = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
 
@@ -38,6 +40,23 @@ enum ShellCommand {
         let invocation = script.requestInvocation(typed: arguments)
         let fixed = ([request.name] + (invocation?.curlArguments ?? [])).map(quote).joined(separator: " ")
         return command(forScriptAt: script.url.path, arguments: "\(fixed) \(invocation?.extraArguments ?? arguments)")
+    }
+
+    /// The same command, run under the shell's own tracing (`zsh -x`), which prints each command before it runs.
+    /// Only shell scripts can be traced; nil for anything else.
+    static func traceCommand(for script: Script, arguments: String) -> String? {
+        guard script.request == nil, script.isUserFile || script.isBuiltIn,
+              let language = SyntaxChecker.language(shebang: script.shebang, filename: script.filename)
+        else { return nil }
+        let interpreter: String
+        switch language {
+        case .zsh: interpreter = "/bin/zsh -x"
+        case .bash: interpreter = "/usr/bin/env bash -x"
+        case .sh: interpreter = "/bin/sh -x"
+        default: return nil
+        }
+        let plain = command(forScriptAt: script.url.path, arguments: arguments)
+        return "\(interpreter) \(plain)"
     }
 
     /// The path is always quoted; the arguments are deliberately left raw, so

@@ -4,9 +4,12 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var isChoosingFolder = false
+    @State private var isConfirmingClearHistory = false
     @AppStorage(AppSettings.fontSizeKey) private var fontSize = AppSettings.defaultFontSize
     @AppStorage(AppSettings.notificationRuleKey) private var notificationRule = AppSettings.NotificationRule.smart
     @AppStorage(AppSettings.autoCloseMinutesKey) private var autoCloseMinutes = 0
+    @AppStorage(AppSettings.externalEditorKey) private var externalEditor = ExternalEditor.system
+    @AppStorage(AppSettings.showMinimapKey) private var showMinimap = true
 
     var body: some View {
         Form {
@@ -22,9 +25,47 @@ struct SettingsView: View {
             }
             StartupToggles()
             LabeledContent("Run history") {
-                Button("Clear") { model.clearHistory() }
-                    .disabled(model.history.records.isEmpty)
+                Button("Clear\u{2026}") { isConfirmingClearHistory = true }
+                    .disabled(model.history.records.isEmpty && model.runLogs.isEmpty)
                     .accessibilityLabel("Clear run history")
+            }
+            .clearHistoryConfirmation(isPresented: $isConfirmingClearHistory, model: model)
+
+            Section("Editing") {
+                Toggle(isOn: $showMinimap) {
+                    Text("Show minimap")
+                    Text("A narrow overview of the whole script beside the editor. Click or drag it to scroll.")
+                }
+                Picker(selection: $externalEditor) {
+                    ForEach(ExternalEditor.allCases) { Text($0.displayName).tag($0) }
+                } label: {
+                    Text("External editor")
+                    Text("Used by \u{201C}Open in External Editor\u{201D} and when you \u{2318}-click a function from another file.")
+                }
+            }
+
+            TerminalSettings()
+            AutomationSettings()
+            ChainsSettings()
+            SharingSettings()
+            AssistantsSettings()
+            EnvironmentSettings()
+
+            Section("Links") {
+                @Bindable var model = model
+                Picker(selection: $model.linkPolicy.mode) {
+                    Text("Ask first").tag(LinkPolicy.Mode.ask)
+                    Text("Only scripts I\u{2019}ve allowed").tag(LinkPolicy.Mode.allowedOnly)
+                    Text("Off").tag(LinkPolicy.Mode.off)
+                } label: {
+                    Text("Run scripts from scriptrunnerbar:// links")
+                    Text("For Raycast, Shortcuts and browsers. Showing and editing a script never needs permission.")
+                }
+                LabeledContent("Always allowed") {
+                    Button("Forget All") { model.forgetAllowedLinks() }
+                        .disabled(model.linkPolicy.allowed.isEmpty)
+                    Text("\(model.linkPolicy.allowed.count)").foregroundStyle(.secondary)
+                }
             }
 
             Section("Output") {

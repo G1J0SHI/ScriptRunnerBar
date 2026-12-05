@@ -20,10 +20,7 @@ struct MainView: View {
         .navigationSubtitle(model.scriptsDirectory.abbreviatedPath)
         .searchable(text: $model.filter, placement: .toolbar, prompt: "Filter")
         .searchFocused($isSearchFocused)
-        // Return runs the selection: the first match while filtering.
         .onSubmit(of: .search) { model.runSelected() }
-        // Esc clears the filter, then hides the window. A cancel-action key
-        // equivalent, because onExitCommand never fires in the toolbar search field.
         .background {
             Button("Clear Filter or Hide Window") {
                 if model.filter.isEmpty { dismissWindow(id: WindowID.main) } else { model.filter = "" }
@@ -45,8 +42,12 @@ struct MainView: View {
         .sheet(isPresented: $model.isShowingOnboarding, onDismiss: model.onboardingDismissed) { OnboardingSheet() }
         .sheet(isPresented: $model.isNamingScript) { NewScriptSheet() }
         .sheet(isPresented: $model.isBrowsingToolbox) { ToolboxSheet() }
+        .sheet(isPresented: $model.isSearchingScripts) { ProjectSearchSheet() }
+        .sheet(isPresented: $model.isQuickRunOpen) { QuickRunSheet() }
+        .sheet(isPresented: $model.isComparingOutput) { ComparePinnedSheet() }
+        .sheet(isPresented: $model.isShellOpen) { ShellSheet() }
+        .sheet(item: $model.scriptForPastRuns) { PastRunsSheet(script: $0) }
         .sheet(item: $model.requestDraft) { RequestSheet(draft: $0) }
-        .sheet(item: $model.scriptEditor) { ScriptEditorSheet(draft: $0) }
         .sheet(isPresented: $model.isEditingEnvironments) {
             EnvironmentsSheet(environments: model.environments, selection: model.activeEnvironment?.id)
         }

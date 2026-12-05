@@ -171,7 +171,6 @@ public struct CurlCommand: Equatable, Sendable {
             return Header(name: name.trimmingCharacters(in: .whitespaces), value: headerValue)
         case "user-agent": return Header(name: "User-Agent", value: value)
         case "referer": return Header(name: "Referer", value: value)
-        // Without "=" it names a cookie file rather than giving cookies.
         case "cookie" where value.contains("="): return Header(name: "Cookie", value: value)
         case "user": return Header(name: "Authorization", value: "Basic (\(value.split(separator: ":").first ?? ""))")
         case "oauth2-bearer": return Header(name: "Authorization", value: "Bearer \(value)")

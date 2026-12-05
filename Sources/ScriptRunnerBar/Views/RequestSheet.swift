@@ -2,6 +2,8 @@ import ScriptRunnerBarCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+// MARK: - RequestSheet
+
 struct RequestSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -13,6 +15,8 @@ struct RequestSheet: View {
     init(draft: RequestDraft) {
         _draft = State(initialValue: draft)
     }
+
+    // MARK: - Body
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -59,6 +63,8 @@ struct RequestSheet: View {
         }
     }
 
+    // MARK: - Subviews
+
     private var commandEditor: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -80,8 +86,7 @@ struct RequestSheet: View {
                 .scrollContentBackground(.hidden)
                 .padding(6)
                 .frame(minHeight: 150, maxHeight: 260)
-                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .fieldSurface()
                 .focused($commandIsFocused)
                 .accessibilityLabel("cURL command")
                 .overlay(alignment: .topLeading) {
@@ -98,6 +103,8 @@ struct RequestSheet: View {
         }
     }
 
+    // MARK: - Actions
+
     private func importCommand(from result: Result<URL, Error>) {
         do {
             try draft.importCommand(from: result.get())
@@ -106,6 +113,8 @@ struct RequestSheet: View {
         }
     }
 }
+
+// MARK: - RequestPreview
 
 private struct RequestPreview: View {
     let parsed: Result<CurlCommand, CurlCommand.ParseError>
@@ -122,7 +131,7 @@ private struct RequestPreview: View {
                 case .success(let curl): summary(of: curl)
                 case .failure(let error):
                     Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Theme.failure)
                 }
             }
         }
@@ -159,6 +168,8 @@ private struct RequestPreview: View {
         return parts.joined(separator: " \u{00B7} ")
     }
 }
+
+// MARK: - PlaceholderStatus
 
 private struct PlaceholderStatus: View {
     let command: String
@@ -198,22 +209,15 @@ private struct PlaceholderStatus: View {
         return Label {
             Text("{{\(name)}} comes from \(description)").foregroundStyle(.secondary)
         } icon: {
-            // Colour only on the icon: small coloured text fails contrast.
             Image(systemName: isReady ? "checkmark.circle.fill" : "text.cursor")
-                .foregroundStyle(isReady ? Color.green : Color.orange)
+                .foregroundStyle(isReady ? Theme.success : Theme.warning)
         }
     }
 }
 
-/// HTTP methods in the colours most API tools use, so they read at a glance.
+/// The method's own letters tell methods apart; only DELETE is coloured, as the one that destroys.
 private func methodColor(_ method: String) -> Color {
-    switch method {
-    case "GET", "HEAD": .green
-    case "POST": .orange
-    case "PUT", "PATCH": .blue
-    case "DELETE": .red
-    default: .purple
-    }
+    method == "DELETE" ? Theme.failure : Theme.secondary
 }
 
 struct MethodBadge: View {
@@ -242,7 +246,7 @@ struct RequestIcon: View {
         }
         .foregroundStyle(tint)
         .frame(width: size, height: size)
-        .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: size * 0.25))
+        .background(tint.wash, in: RoundedRectangle(cornerRadius: size * 0.25))
         .accessibilityLabel(method.map { "\($0) request" } ?? "Request that needs fixing")
     }
 }

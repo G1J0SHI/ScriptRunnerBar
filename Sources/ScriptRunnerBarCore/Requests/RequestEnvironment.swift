@@ -1,5 +1,6 @@
 import Foundation
-import Security
+
+// MARK: - RequestEnvironment
 
 public struct RequestEnvironment: Codable, Equatable, Identifiable, Sendable {
     public struct Variable: Codable, Equatable, Identifiable, Sendable {
@@ -33,6 +34,8 @@ public struct RequestEnvironment: Codable, Equatable, Identifiable, Sendable {
         }
     }
 }
+
+// MARK: - Placeholders
 
 /// `{{name}}` or `{{name|default}}`, filled in after the command is split into arguments,
 /// so a value can never change how the command is read.
@@ -75,71 +78,19 @@ public enum Placeholders {
     }
 }
 
-public protocol SecretStore {
-    func data(for key: String) -> Data?
-    func setData(_ data: Data, for key: String) throws
-}
+// MARK: - EnvironmentLibrary
 
-public struct KeychainStore: SecretStore {
-    public struct Failure: LocalizedError {
-        let status: OSStatus
-        public var errorDescription: String? {
-            "Keychain error \(status): \(SecCopyErrorMessageString(status, nil) as String? ?? "unknown")"
-        }
-    }
-
-    private let service: String
-
-    public init(service: String = "ScriptRunnerBar") {
-        self.service = service
-    }
-
-    private func query(for key: String) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: key]
-    }
-
-    public func data(for key: String) -> Data? {
-        var query = query(for: key)
-        query[kSecReturnData] = true
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
-        return result as? Data
-    }
-
-    public func setData(_ data: Data, for key: String) throws {
-        let update = SecItemUpdate(query(for: key) as CFDictionary, [kSecValueData: data] as CFDictionary)
-        if update == errSecSuccess { return }
-        guard update == errSecItemNotFound else { throw Failure(status: update) }
-        var item = query(for: key)
-        item[kSecValueData] = data
-        item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlocked
-        let add = SecItemAdd(item as CFDictionary, nil)
-        guard add == errSecSuccess else { throw Failure(status: add) }
-    }
-}
-
-/// Environments, values included, live in the `SecretStore`, never in preferences (only the active id).
-/// Read lazily: ad-hoc signed builds re-prompt for Keychain access, so non-users never see that prompt.
+/// The saved request environments and which one is active, both kept in preferences.
 @MainActor
 public final class EnvironmentLibrary {
-    private static let key = "requestEnvironments"
-
     public var onChange: (@MainActor () -> Void)?
-    private let store: SecretStore
     private let preferences: PreferenceStore
-    private var loaded: [RequestEnvironment]?
 
-    public init(store: SecretStore, preferences: PreferenceStore) {
-        self.store = store
+    public init(preferences: PreferenceStore) {
         self.preferences = preferences
     }
 
-    public var environments: [RequestEnvironment] {
-        if let loaded { return loaded }
-        let stored = store.data(for: Self.key).flatMap { try? JSONDecoder().decode([RequestEnvironment].self, from: $0) } ?? []
-        loaded = stored
-        return stored
-    }
+    public var environments: [RequestEnvironment] { preferences.requestEnvironments }
 
     public var active: RequestEnvironment? {
         guard let id = preferences.activeEnvironmentID else { return nil }
@@ -154,9 +105,8 @@ public final class EnvironmentLibrary {
     }
 
     /// Deleting the active environment leaves none active.
-    public func replace(with environments: [RequestEnvironment]) throws {
-        try store.setData(JSONEncoder().encode(environments), for: Self.key)
-        loaded = environments
+    public func replace(with environments: [RequestEnvironment]) {
+        preferences.requestEnvironments = environments
         if active == nil { preferences.activeEnvironmentID = nil }
         onChange?()
     }

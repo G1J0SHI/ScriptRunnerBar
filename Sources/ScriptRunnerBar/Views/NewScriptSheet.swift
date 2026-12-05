@@ -48,7 +48,7 @@ struct NewScriptSheet: View {
         if let filename = model.newScript.filename {
             if model.newScriptFileExists {
                 Label("\(filename) already exists in this folder.", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.failure)
             } else {
                 Label("Creates \(filename) in \(model.scriptsDirectory.abbreviatedPath)",
                       systemImage: "doc.badge.plus")

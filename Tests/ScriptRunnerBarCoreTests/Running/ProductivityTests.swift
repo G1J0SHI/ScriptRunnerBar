@@ -108,12 +108,6 @@ final class LineChangesTests: XCTestCase {
     }
 }
 
-private final class MemorySecretStore: SecretStore {
-    var items: [String: Data] = [:]
-    func data(for key: String) -> Data? { items[key] }
-    func setData(_ data: Data, for key: String) throws { items[key] = data }
-}
-
 @MainActor
 final class RequestEnvironmentTests: XCTestCase {
     func testPlaceholdersAreFoundAndFilledButUnknownOnesStay() {
@@ -158,11 +152,10 @@ final class RequestEnvironmentTests: XCTestCase {
         XCTAssertEqual(bare.requestInvocation(typed: "")?.missing, ["base", "token"])
     }
 
-    func testEnvironmentsLiveInTheSecretStoreNotThePreferences() throws {
+    func testEnvironmentsAreSavedInThePreferences() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "Environments-\(UUID())"))
         let preferences = PreferenceStore(defaults: defaults)
-        let store = MemorySecretStore()
-        let library = EnvironmentLibrary(store: store, preferences: preferences)
+        let library = EnvironmentLibrary(preferences: preferences)
         var changes = 0
         library.onChange = { changes += 1 }
 
@@ -170,15 +163,13 @@ final class RequestEnvironmentTests: XCTestCase {
             .init(name: "base", value: "https://staging.x.dev"), .init(name: "token", value: "s3cret", isSecret: true),
             .init(name: "  ", value: "ignored"),
         ])
-        try library.replace(with: [staging])
+        library.replace(with: [staging])
         library.activate(staging.id)
 
         XCTAssertEqual(library.activeValues, ["base": "https://staging.x.dev", "token": "s3cret"])
-        XCTAssertEqual(EnvironmentLibrary(store: store, preferences: preferences).environments, [staging], "survives a relaunch")
-        let plist = defaults.dictionaryRepresentation().description
-        XCTAssertFalse(plist.contains("s3cret"), "no value ever reaches the preferences file")
+        XCTAssertEqual(EnvironmentLibrary(preferences: preferences).environments, [staging], "survives a relaunch")
 
-        try library.replace(with: [])
+        library.replace(with: [])
         XCTAssertNil(library.active, "deleting the active environment leaves none active")
         XCTAssertEqual(changes, 3)
     }

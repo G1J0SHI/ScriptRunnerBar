@@ -2,7 +2,7 @@ import ScriptRunnerBarCore
 import SwiftUI
 
 /// Environments for requests: named sets of values for `{{placeholders}}`.
-/// Edited as a copy; Save writes them all to the Keychain at once.
+/// Edited as a copy; Save writes them all at once.
 struct EnvironmentsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -18,7 +18,7 @@ struct EnvironmentsSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Request Environments").font(.headline)
-                Text("Write {{name}} in a request, and it\u{2019}s filled in from the environment chosen above the list. Values are kept in your Keychain.")
+                Text("Write {{name}} in a request, and it\u{2019}s filled in from the environment chosen above the list.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -139,6 +139,9 @@ private struct VariablesEditor: View {
             }
             Button("Add Variable") { environment.variables.append(.init()) }
                 .controlSize(.small)
+            Text("Saved as plain text in ScriptRunnerBar\u{2019}s settings on this Mac, so keep production passwords and tokens out of here.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

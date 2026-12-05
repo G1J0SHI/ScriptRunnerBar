@@ -22,6 +22,11 @@ public extension Script {
 
     var canEditSource: Bool { isUserFile }
 
+    /// Any text file as an editable script, for the helper files a script sources.
+    static func file(at url: URL) -> Script {
+        Script(url: url, metadata: .empty, shebang: nil, group: nil, isExecutable: FileManager.default.isExecutableFile(atPath: url.path))
+    }
+
     func loadSource() throws -> Source {
         if let contents = builtIn?.contents { return Source(text: contents, modifiedAt: nil) }
         let data = try Data(contentsOf: url)

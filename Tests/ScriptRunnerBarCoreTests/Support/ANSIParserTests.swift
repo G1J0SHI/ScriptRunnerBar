@@ -120,3 +120,46 @@ final class ANSIParserTests: XCTestCase {
         XCTAssertTrue(output.hasSuffix("still here"))
     }
 }
+
+final class ANSIParserControlTests: XCTestCase {
+    private let esc = "\u{1B}"
+
+    private func tokens(_ chunks: String...) -> [TerminalToken] {
+        var parser = ANSIParser()
+        return chunks.flatMap { parser.parseTokens($0) }
+    }
+
+    func testEraseAndCursorSequencesBecomeControls() {
+        XCTAssertEqual(tokens("\(esc)[K"), [.control(.eraseLine(.toEnd))])
+        XCTAssertEqual(tokens("\(esc)[2K"), [.control(.eraseLine(.all))])
+        XCTAssertEqual(tokens("\(esc)[1K"), [.control(.eraseLine(.toStart))])
+        XCTAssertEqual(tokens("\(esc)[3A"), [.control(.cursorUp(3))])
+        XCTAssertEqual(tokens("\(esc)[A"), [.control(.cursorUp(1))])
+        XCTAssertEqual(tokens("\(esc)[2B\(esc)[4C\(esc)[1D\(esc)[7G"),
+                       [.control(.cursorDown(2)), .control(.cursorForward(4)), .control(.cursorBackward(1)), .control(.cursorColumn(7))])
+        XCTAssertEqual(tokens("\(esc)[J"), [.control(.eraseDisplay(.toEnd))])
+        XCTAssertEqual(tokens("\(esc)[2J"), [.control(.eraseDisplay(.all))])
+    }
+
+    func testControlsSitBetweenTheTextAroundThem() {
+        XCTAssertEqual(tokens("ab\(esc)[Kcd"), [.text(StyledText("ab")), .control(.eraseLine(.toEnd)), .text(StyledText("cd"))])
+    }
+
+    func testPrivateModesAndOtherSequencesAreStillDropped() {
+        XCTAssertEqual(tokens("\(esc)[?25l\(esc)[?25h"), [])
+        XCTAssertEqual(tokens("\(esc)[10;20H"), [], "absolute positioning is not supported, and must not become a control")
+    }
+
+    func testAnAbsurdCountIsCapped() {
+        XCTAssertEqual(tokens("\(esc)[99999999A"), [.control(.cursorUp(10000))])
+    }
+
+    func testAControlSplitAcrossChunksIsReassembled() {
+        XCTAssertEqual(tokens("x\(esc)[", "2Ky"), [.text(StyledText("x")), .control(.eraseLine(.all)), .text(StyledText("y"))])
+    }
+
+    func testTheTextOnlyViewIgnoresControls() {
+        var parser = ANSIParser()
+        XCTAssertEqual(parser.parse("a\(esc)[Kb"), [StyledText("ab")])
+    }
+}

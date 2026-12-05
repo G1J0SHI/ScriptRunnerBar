@@ -42,7 +42,7 @@ actor PipeReader {
     private func readChunk() -> Bool {
         let count = read(handle.fileDescriptor, &buffer, buffer.count)
         guard count > 0 else {
-            if count == 0 { stopReading() } // every writer has closed the pipe
+            if count == 0 { stopReading() }
             return false
         }
         let data = Data(buffer[..<count])

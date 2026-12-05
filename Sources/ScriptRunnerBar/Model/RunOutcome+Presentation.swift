@@ -13,9 +13,9 @@ extension RunOutcome {
 
     var color: Color {
         switch self {
-        case .success: .green
-        case .failure: .red
-        case .killed: .orange
+        case .success: Theme.success
+        case .failure: Theme.failure
+        case .killed: Theme.warning
         }
     }
 }

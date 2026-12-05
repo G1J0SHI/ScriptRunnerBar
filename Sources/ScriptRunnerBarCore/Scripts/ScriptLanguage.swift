@@ -5,6 +5,21 @@ import Foundation
 public enum ScriptLanguage: CaseIterable, Sendable {
     case shell, bash, python, ruby, perl, javascript, swift, appleScript
 
+    /// What a person types for a language on the command line: `zsh`, `py`, `node`...
+    public init?(name: String) {
+        switch name.lowercased() {
+        case "shell", "zsh", "sh": self = .shell
+        case "bash": self = .bash
+        case "python", "python3", "py": self = .python
+        case "ruby", "rb": self = .ruby
+        case "perl", "pl": self = .perl
+        case "javascript", "js", "node": self = .javascript
+        case "swift": self = .swift
+        case "applescript", "osascript": self = .appleScript
+        default: return nil
+        }
+    }
+
     public var displayName: String {
         switch self {
         case .shell: "Shell (zsh)"
@@ -46,11 +61,11 @@ public enum ScriptLanguage: CaseIterable, Sendable {
 
     /// Name and description go into comments, so they're flattened to one
     /// line: a newline would end the comment and leave the rest as code.
-    func template(name: String, description: String = "") -> String {
+    func template(name: String, description: String = "", body customBody: String? = nil) -> String {
         var header = "\(comment) @name: \(Self.oneLine(name))"
         let description = Self.oneLine(description)
         if !description.isEmpty { header += "\n\(comment) @description: \(description)" }
-        return "\(shebang)\n\(header)\n\n\(body)\n"
+        return "\(shebang)\n\(header)\n\n\(customBody ?? body)\n"
     }
 
     private static func oneLine(_ text: String) -> String {

@@ -29,7 +29,7 @@ final class StatusItemController: NSObject {
         let event = NSApp.currentEvent
         let wantsMenu = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
         if wantsMenu { showMenu() } else { SystemActions.showMainWindow() }
-        model.unseenFailure = nil // after the menu has shown which run failed
+        model.unseenFailure = nil
     }
 
     /// Attached only for this click; a permanent menu would also take the left click.
@@ -48,6 +48,12 @@ final class StatusItemController: NSObject {
             open.keyEquivalentModifierMask = [.control, .option, .command]
         }
         menu.addItem(open)
+        let quickRun = item("Quick Run\u{2026}", #selector(openQuickRun))
+        if model.isGlobalHotKeyEnabled {
+            quickRun.keyEquivalent = "p"
+            quickRun.keyEquivalentModifierMask = [.control, .option, .command]
+        }
+        menu.addItem(quickRun)
         if let id = model.unseenFailure, let tab = model.tabs.first(where: { $0.id == id }) {
             let failed = item("\(tab.title) failed: Show Output", #selector(showFailedTab(_:)))
             failed.representedObject = id
@@ -61,6 +67,7 @@ final class StatusItemController: NSObject {
         }
 
         addScripts(model.favoriteScripts, titled: ScriptSection.favoritesTitle, to: menu)
+        addChains(to: menu)
         addScripts(model.recentScripts(limit: Self.recentLimit), titled: "Recent", to: menu)
 
         menu.addItem(.separator())
@@ -75,6 +82,26 @@ final class StatusItemController: NSObject {
         menu.addItem(.separator())
         menu.addItem(item("Quit ScriptRunnerBar", #selector(NSApplication.terminate(_:)), key: "q", target: NSApp))
         return menu
+    }
+
+    private func addChains(to menu: NSMenu) {
+        guard !model.chains.isEmpty else { return }
+        let parent = NSMenuItem(title: "Chains", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for chain in model.chains {
+            let entry = item(chain.name, #selector(runChain(_:)))
+            entry.representedObject = chain.name
+            entry.isEnabled = model.runningChain == nil
+            submenu.addItem(entry)
+        }
+        parent.submenu = submenu
+        menu.addItem(.separator())
+        menu.addItem(parent)
+    }
+
+    @objc private func runChain(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let chain = model.chains.first(where: { $0.name == name }) else { return }
+        model.runChain(chain)
     }
 
     private func addScripts(_ scripts: [Script], titled title: String, to menu: NSMenu) {
@@ -100,15 +127,21 @@ final class StatusItemController: NSObject {
         return parent
     }
 
+    /// The icon says how the last run went (running, passed, failed or stopped), so a glance at the menu is enough.
     private func scriptItem(_ script: Script) -> NSMenuItem {
-        let running = model.isRunning(script)
         let menuItem = item(script.displayName, #selector(toggleScript(_:)))
         menuItem.representedObject = script.id
-        menuItem.image = NSImage(
-            systemSymbolName: running ? "stop.fill" : "play.fill",
-            accessibilityDescription: running ? "Stop" : "Run"
-        )
-        menuItem.toolTip = script.subtitle
+        let last = model.lastRun(of: script)
+        if model.isRunning(script) {
+            menuItem.image = NSImage(systemSymbolName: "stop.fill", accessibilityDescription: "Running, click to stop")
+        } else if let last {
+            let tint = NSImage.SymbolConfiguration(paletteColors: [NSColor(last.outcome.color)])
+            menuItem.image = NSImage(systemSymbolName: last.outcome.symbol, accessibilityDescription: last.outcome.statusDescription)?
+                .withSymbolConfiguration(tint)
+        } else {
+            menuItem.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Run")
+        }
+        menuItem.toolTip = [script.subtitle, last?.summary()].compactMap(\.self).joined(separator: "\n")
         menuItem.isEnabled = script.isExecutable
         return menuItem
     }
@@ -120,6 +153,7 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func openWindow() { SystemActions.showMainWindow() }
+    @objc private func openQuickRun() { model.summonQuickRun() }
 
     @objc private func showFailedTab(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? OutputTab.ID { model.showTab(id: id) }

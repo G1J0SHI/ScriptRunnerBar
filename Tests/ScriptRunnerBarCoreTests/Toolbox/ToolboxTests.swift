@@ -2,6 +2,28 @@
 import XCTest
 
 final class ToolboxTests: XCTestCase {
+    /// One category was split over several sections because the catalogs were concatenated in the order they were written.
+    func testEachCategoryIsOneUnbrokenRunSoItMakesOneSection() {
+        var runs: [ToolboxCategory] = []
+        for tool in Toolbox.scripts where runs.last != tool.category { runs.append(tool.category) }
+        XCTAssertEqual(runs, ToolboxCategory.allCases.filter { !Toolbox.scripts(in: $0).isEmpty })
+    }
+
+    func testTheListShowsOneSectionPerCategoryWhenEveryBuiltInIsShown() throws {
+        let cache = try ScriptFixture()
+        let scripts = Toolbox.runnableScripts(showing: Set(Toolbox.scripts.map(\.id)), cachedIn: cache.directory)
+        let sections = ScriptSection.sections(of: scripts)
+        XCTAssertEqual(sections.compactMap(\.toolboxCategory), ToolboxCategory.allCases)
+        XCTAssertEqual(sections.map(\.scripts.count).reduce(0, +), Toolbox.scripts.count, "nothing lost or doubled")
+    }
+
+    /// What's new and the run cache both go by filename, so one may appear in only one category.
+    func testFilenamesAreUniqueAcrossCategories() {
+        let filenames = Toolbox.scripts.map(\.filename)
+        let duplicates = Dictionary(grouping: filenames, by: { $0 }).filter { $1.count > 1 }.keys.sorted()
+        XCTAssertTrue(duplicates.isEmpty, "in more than one category: \(duplicates)")
+    }
+
     // MARK: - Catalog
 
     func testEveryCategoryHasScripts() {
@@ -142,6 +164,70 @@ final class ToolboxTests: XCTestCase {
         }
     }
 
+    // MARK: - One structure for all of them
+
+    /// The comment block after the shebang: `@name`, `@description`, then only typed `@arg` lines, then a blank line.
+    private func headerLines(of script: ToolboxScript) -> [Substring] {
+        let lines = script.contents.split(separator: "\n", omittingEmptySubsequences: false).dropFirst()
+        return Array(lines.prefix { $0.hasPrefix("# @") })
+    }
+
+    func testEveryHeaderIsNameThenDescriptionThenTypedArguments() {
+        for script in Toolbox.scripts {
+            let header = headerLines(of: script)
+            XCTAssertTrue(header.first?.hasPrefix("# @name: ") == true, "\(script.filename): the first header line is @name")
+            XCTAssertTrue(header.dropFirst().first?.hasPrefix("# @description: ") == true, "\(script.filename): then @description")
+            for line in header.dropFirst(2) {
+                XCTAssertTrue(line.hasPrefix("# @arg "), "\(script.filename): only @arg lines follow, not '\(line)'")
+            }
+            let lines = script.contents.split(separator: "\n", omittingEmptySubsequences: false)
+            XCTAssertTrue(lines[header.count + 1].isEmpty, "\(script.filename): a blank line ends the header")
+            XCTAssertFalse(script.contents.contains("# @args:"), "\(script.filename) still uses the untyped @args hint")
+        }
+    }
+
+    /// A line that doesn't parse would silently fall back to a plain text box.
+    func testEveryArgumentLineParsesAndExplainsItself() {
+        for script in Toolbox.scripts {
+            let declared = headerLines(of: script).filter { $0.hasPrefix("# @arg ") }
+            XCTAssertEqual(script.metadata.arguments.count, declared.count, "\(script.filename): an @arg line doesn't parse")
+            for spec in script.metadata.arguments {
+                XCTAssertFalse(spec.description?.isEmpty ?? true, "\(script.filename): '\(spec.name)' has no description after --")
+            }
+            let names = script.metadata.arguments.map(\.name)
+            XCTAssertEqual(Set(names).count, names.count, "\(script.filename): an argument is named twice")
+        }
+    }
+
+    /// Optional arguments can't come before required ones, or the form would pass them in the wrong place.
+    func testRequiredArgumentsComeBeforeOptionalOnes() {
+        for script in Toolbox.scripts {
+            let positional = script.metadata.arguments.filter { $0.kind != .flag }
+            let firstOptional = positional.firstIndex { !$0.isRequired }
+            if let firstOptional {
+                XCTAssertTrue(positional[firstOptional...].allSatisfy { !$0.isRequired }, "\(script.filename): a required argument follows an optional one")
+            }
+        }
+    }
+
+    func testEveryDescriptionIsOneTidySentenceFragment() {
+        for script in Toolbox.scripts {
+            let text = script.summary ?? ""
+            XCTAssertTrue(text.first?.isUppercase == true, "\(script.filename): starts with a capital")
+            XCTAssertFalse(text.hasSuffix("."), "\(script.filename): no closing full stop")
+            XCTAssertLessThanOrEqual(text.count, 220, "\(script.filename): too long for the list row")
+            XCTAssertFalse(text.contains("No arguments"), "\(script.filename): the form shows that; don't say it")
+        }
+    }
+
+    func testEveryScriptEndsWithAFooterAndANewline() {
+        for script in Toolbox.scripts {
+            XCTAssertTrue(script.contents.contains(script.filename.hasSuffix(".py") ? "footer(" : "footer "), "\(script.filename) never closes with the shared footer")
+            XCTAssertTrue(script.contents.hasSuffix("\n"), "\(script.filename) doesn't end with a newline")
+            XCTAssertFalse(script.contents.hasSuffix("\n\n"), "\(script.filename) ends with a blank line")
+        }
+    }
+
     func testBuiltInsTakeTheirIdentityFromTheCatalog() throws {
         let cache = try ScriptFixture()
         let tool = try XCTUnwrap(Toolbox.scripts(in: .network).first { $0.filename == "kill-port.sh" })
@@ -150,7 +236,7 @@ final class ToolboxTests: XCTestCase {
 
         XCTAssertEqual(script.id, "builtin:Network/kill-port.sh", "can't collide with a file path")
         XCTAssertEqual(script.displayName, "Kill Port")
-        XCTAssertEqual(script.argumentsHint, "<port> [more ports…]")
+        XCTAssertEqual(script.argumentSpecs.map(\.name), ["ports"])
         XCTAssertTrue(script.isBuiltIn)
         XCTAssertTrue(script.isExecutable)
         XCTAssertEqual(script.workingDirectory, FileManager.default.homeDirectoryForCurrentUser)

@@ -19,6 +19,14 @@ final class PreferenceStoreTests: XCTestCase {
         super.tearDown()
     }
 
+    func testTheLastSeenBuiltInVersionStartsEmptyAndRoundTrips() {
+        XCTAssertNil(store.seenBuiltInVersion)
+        store.seenBuiltInVersion = "3.0.0"
+        XCTAssertEqual(PreferenceStore(defaults: defaults).seenBuiltInVersion, "3.0.0")
+        store.seenBuiltInVersion = nil
+        XCTAssertNil(store.seenBuiltInVersion)
+    }
+
     func testDefaultsToHomeScriptsFolder() {
         XCTAssertEqual(store.scriptsDirectory, PreferenceStore.defaultScriptsDirectory)
     }

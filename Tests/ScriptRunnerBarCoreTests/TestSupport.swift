@@ -43,7 +43,10 @@ struct FinishedRun {
 @MainActor
 extension XCTestCase {
     /// Generous timeout: only a hung script should fail, not a busy laptop.
-    func runToCompletion(_ script: Script, arguments: String = "", timeout: TimeInterval = 30) throws -> FinishedRun {
+    func runToCompletion(
+        _ script: Script, arguments: String = "", environment: UserEnvironment = UserEnvironment(), input: String? = nil,
+        timeout: TimeInterval = 30
+    ) throws -> FinishedRun {
         let finished = expectation(description: "\(script.displayName) finished")
         var output = ""
         var outcome: RunOutcome?
@@ -52,6 +55,8 @@ extension XCTestCase {
         try coordinator.start(
             script,
             arguments: arguments,
+            environment: environment,
+            input: input,
             onOutput: { output += $0.plainText },
             onFinish: { result, _ in
                 outcome = result
@@ -60,5 +65,38 @@ extension XCTestCase {
         )
         wait(for: [finished], timeout: timeout)
         return FinishedRun(output: output, outcome: outcome)
+    }
+
+    /// A built-in run the way the app runs it, from a private cache. `arguments` is the text after the command, as typed;
+    /// `input` is text piped in, as Send Output To does.
+    func runBuiltIn(
+        _ filename: String, rawArguments arguments: String = "", environment: UserEnvironment = UserEnvironment(), input: String? = nil
+    ) throws -> FinishedRun {
+        let cache = try ScriptFixture()
+        let tool = try XCTUnwrap(Toolbox.scripts.first { $0.filename == filename }, "no built-in named \(filename)")
+        let run = try runToCompletion(Script(builtIn: tool, cachedIn: cache.directory), arguments: arguments, environment: environment, input: input)
+        let missingTools = ["xcode-select: note:", "invalid active developer path", "No developer tools were found"]
+        if missingTools.contains(where: run.output.contains) { throw XCTSkip("the developer tools aren't installed") }
+        return run
+    }
+
+    /// The same, with each argument quoted for the shell.
+    func runBuiltIn(
+        _ filename: String, _ arguments: [String], environment: UserEnvironment = UserEnvironment(), input: String? = nil
+    ) throws -> FinishedRun {
+        try runBuiltIn(filename, rawArguments: arguments.map(ShellCommand.quote).joined(separator: " "), environment: environment, input: input)
+    }
+
+    /// Real git, with an identity and no signing, so a test repository never depends on the machine's settings.
+    func runGit(_ arguments: [String], in folder: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-c", "user.email=t@example.com", "-c", "user.name=T", "-c", "commit.gpgsign=false"] + arguments
+        process.currentDirectoryURL = folder
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        if process.terminationStatus != 0 { throw XCTSkip("git \(arguments.joined(separator: " ")) failed") }
     }
 }

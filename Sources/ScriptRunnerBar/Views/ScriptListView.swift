@@ -2,29 +2,51 @@ import ScriptRunnerBarCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+// MARK: - ScriptListView
+
 struct ScriptListView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
 
+        TabView(selection: $model.scriptTab) {
+            ForEach(ScriptTab.allCases) { tab in
+                Tab("\(tab.title) (\(model.count(in: tab)))", systemImage: tab.symbol, value: tab) {
+                    if model.scriptTab == tab { tabContent }
+                }
+            }
+        }
+    }
+
+    private var tabContent: some View {
         VStack(spacing: 0) {
-            ScriptTabPicker()
             if model.scriptTab == .requests, !model.isFiltering {
                 EnvironmentBar()
             }
-            scriptList
+            if model.scriptTab == .history { HistoryView() } else { scriptList }
         }
     }
 
     private var scriptList: some View {
         @Bindable var model = model
 
-        return List(selection: $model.selection) {
+        return ScrollViewReader { proxy in
+            list(selection: $model.selection)
+                .onChange(of: model.selection) { _, id in
+                    if let id { proxy.scrollTo(id, anchor: .center) }
+                }
+        }
+    }
+
+    private func list(selection: Binding<Script.ID?>) -> some View {
+        List(selection: selection) {
             ForEach(model.sections) { section in
                 Section {
                     ForEach(section.scripts) { script in
                         ScriptRow(script: script)
+                            .listRowSeparator(script.id == section.scripts.first?.id ? .hidden : .automatic, edges: .top)
+                            .listRowBackground(section.shortcutTint?.wash)
                     }
                 } header: {
                     SectionHeader(section: section)
@@ -41,7 +63,6 @@ struct ScriptListView: View {
                 ScriptContextMenu(script: script)
             }
         }
-        // Return runs the selection. Not the list's primary action: that fires on double-click too.
         .onKeyPress(.return) {
             guard let script = model.selectedScript else { return .ignored }
             model.toggleRun(script)
@@ -76,33 +97,9 @@ private struct EnvironmentBar: View {
     }
 }
 
-/// Paused while filtering, which searches all three tabs.
-private struct ScriptTabPicker: View {
-    @Environment(AppModel.self) private var model
+// MARK: - ScriptContextMenu
 
-    var body: some View {
-        @Bindable var model = model
-
-        Picker("Show", selection: $model.scriptTab) {
-            ForEach(ScriptTab.allCases) { tab in
-                Text("\(tab.title) (\(model.count(in: tab)))").tag(tab)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .disabled(model.isFiltering)
-        .help(
-            model.isFiltering
-                ? "Filtering searches every tab"
-                : "Switch between your scripts, the built-in ones and saved requests (\u{2318}1, \u{2318}2, \u{2318}3)"
-        )
-        .accessibilityLabel("Script source")
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-}
-
-private struct ScriptContextMenu: View {
+struct ScriptContextMenu: View {
     let script: Script
     @Environment(AppModel.self) private var model
 
@@ -112,6 +109,10 @@ private struct ScriptContextMenu: View {
         Button(!script.isExecutable ? "Make Executable" : (running ? "Stop" : "Run")) {
             model.toggleRun(script)
         }
+        Button("Run with Trace") { model.runWithTrace(script) }
+            .disabled(!script.isExecutable || running || !ScriptLauncher.canTrace(script))
+            .help("Shows each command as it runs (zsh -x). Shell scripts only.")
+        Button("Past Runs\u{2026}") { model.scriptForPastRuns = script }
         Button("Run in Terminal") { model.runInTerminal(script) }
             .disabled(!script.isExecutable)
         Divider()
@@ -135,6 +136,7 @@ private struct ScriptContextMenu: View {
         } else {
             Button("Edit Script\u{2026}") { model.edit(script) }
             Button("Duplicate") { model.duplicate(script) }
+            Button("Open in External Editor") { model.openInExternalEditor(path: script.url.path, line: nil) }
             Button("Show in Finder") { model.reveal(script) }
             Button("Copy Path") { model.copyPath(of: script) }
             Divider()
@@ -143,6 +145,8 @@ private struct ScriptContextMenu: View {
         }
     }
 }
+
+// MARK: - EmptyListView
 
 private struct EmptyListView: View {
     @Environment(AppModel.self) private var model
@@ -195,17 +199,48 @@ private struct EmptyListView: View {
     }
 }
 
+private extension ScriptSection {
+    var shortcutTint: Color? {
+        if isFavorites { return Theme.sparkle }
+        return isRecent ? Theme.secondary : nil
+    }
+}
+
+private struct ShortcutHeader: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+            Text("\(count)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct SectionHeader: View {
     let section: ScriptSection
 
     var body: some View {
         if section.isFavorites {
-            Label(ScriptSection.favoritesTitle, systemImage: "star.fill")
+            ShortcutHeader(title: ScriptSection.favoritesTitle, symbol: "star.fill", tint: Theme.sparkle, count: section.scripts.count)
+        } else if section.isRecent {
+            ShortcutHeader(title: ScriptSection.recentTitle, symbol: "clock.arrow.circlepath", tint: Theme.secondary, count: section.scripts.count)
         } else if let category = section.toolboxCategory {
             HStack(spacing: 6) {
                 Label(category.title, systemImage: category.symbol)
-                    .foregroundStyle(ToolboxCategory.tint)
-                Badge("Built-in", tint: ToolboxCategory.tint)
+                    .foregroundStyle(Theme.secondary)
+                Badge("Built-in", tint: Theme.secondary)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(section.displayTitle ?? category.title)

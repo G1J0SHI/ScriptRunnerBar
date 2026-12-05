@@ -6,6 +6,8 @@ BUNDLE_ID="com.ScriptRunnerBar.app"
 APP_PATTERN="${APP_NAME}.app/Contents/MacOS/${APP_NAME}"
 DEFAULT_APPS_DIR="${HOME}/Applications"
 DEFAULT_SCRIPTS_DIR="${HOME}/Scripts"
+CLI_NAME="srb"
+CLI_LINK_DIR="${HOME}/.local/bin"
 REPO_DIR="${${(%):-%x}:A:h:h}"
 
 # --- Output ---
@@ -51,6 +53,25 @@ resolve_scripts_dir() {
   else
     SCRIPTS_DIR="${DEFAULT_SCRIPTS_DIR}"; SCRIPTS_SOURCE=default
   fi
+}
+
+# --- The srb command ---
+
+# our_cli_link: prints where `srb` is linked when that link is ours (a symlink into an app bundle); else nothing.
+our_cli_link() {
+  local link="${CLI_LINK_DIR}/${CLI_NAME}"
+  [[ -L "${link}" && "$(readlink "${link}")" == */${APP_NAME}.app/Contents/MacOS/${CLI_NAME} ]] && print -r -- "${link}"
+  return 0
+}
+
+# link_cli APP_BUNDLE: puts `srb` on the PATH as a symlink into the app.
+# Returns 0 when linked, 1 when the bundle has no srb, 2 when something that isn't ours is already there.
+link_cli() {
+  local target="$1/Contents/MacOS/${CLI_NAME}" link="${CLI_LINK_DIR}/${CLI_NAME}"
+  [[ -x "${target}" ]] || return 1
+  mkdir -p "${CLI_LINK_DIR}"
+  if [[ ( -e "${link}" || -L "${link}" ) && -z "$(our_cli_link)" ]]; then return 2; fi
+  ln -sfn "${target}" "${link}"
 }
 
 # --- Running copies ---

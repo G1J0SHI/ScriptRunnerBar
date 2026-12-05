@@ -4,13 +4,14 @@
 #   ./Scripts/install.sh [options]
 #
 #   --scripts-dir DIR  use DIR for your scripts (created if missing, saved in settings)
-#   --sign IDENTITY    sign with this keychain certificate instead of ad hoc
+#   --sign IDENTITY    sign with this code-signing identity instead of ad hoc
 #   --dry-run          show the plan, change nothing
 #   -h, --help         show this text
 #
 # Scripts folder without --scripts-dir: the one chosen in the app, else ~/Scripts.
 # Run by Homebrew (it sets HOMEBREW_FORMULA_PREFIX), this installs into the formula's
 # folder only: settings, running app and scripts are left alone, and nothing launches.
+# The formula's bin/srb is linked onto the PATH by Homebrew, so `srb` and `srb mcp` work.
 # SWIFT_BUILD_FLAGS adds `swift build` flags (the formula passes --disable-sandbox).
 
 set -euo pipefail
@@ -48,6 +49,11 @@ if (( ${#o_dry} )); then
   print_step "Dry run: nothing will be changed"
   print "    install to:   ${APP_BUNDLE}"
   print "    signing:      $([[ "${SIGN_IDENTITY}" == - ]] && print "ad hoc" || print "${SIGN_IDENTITY}")"
+  if $TOUCHES_USER_STATE; then
+    print "    command line: ${CLI_LINK_DIR}/${CLI_NAME} -> inside the app"
+  else
+    print "    command line: ${INSTALL_DIR}/bin/${CLI_NAME} -> inside the app (Homebrew puts it on the PATH)"
+  fi
   if $TOUCHES_USER_STATE; then
     print "    scripts:      ${SCRIPTS_DIR} (${SCRIPTS_SOURCE}$([[ -d "${SCRIPTS_DIR}" ]] || print ", doesn't exist yet"))"
     print "    running app:  quit first if running, launch the new one afterwards"
@@ -88,10 +94,22 @@ print_ok "${SWIFT_VERSION}"
 # --- Build ---
 print_step "Building"
 
-if ! swift build "${SWIFT_FLAGS[@]}" 2>&1 | sed 's/^/    /'; then
+# App Intents ("Run Script" in Shortcuts and Spotlight) needs Xcode's metadata tool, which Command Line Tools lack.
+# Without it the app installs and works the same; Shortcuts can still use links (see the README).
+INTENTS_TOOL="$(xcrun --find appintentsmetadataprocessor 2>/dev/null || true)"
+INTENTS_WORK="$(mktemp -d)"
+INTENT_FLAGS=()
+if [[ -n "${INTENTS_TOOL}" ]]; then
+  print '["AppIntent","EntityQuery","AppEntity","TransientEntity","AppEnum","AppShortcutProviding","AppShortcutsProvider","AnyResolverProviding","AppIntentsPackage","DynamicOptionsProvider","_IntentValueRepresentable","IntentValueQuery","Resolver"]' > "${INTENTS_WORK}/protocols.json"
+  INTENT_FLAGS=(-Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file -Xswiftc -Xfrontend -Xswiftc "${INTENTS_WORK}/protocols.json")
+fi
+
+if ! swift build "${SWIFT_FLAGS[@]}" "${INTENT_FLAGS[@]}" 2>&1 | sed 's/^/    /'; then
   die "Build failed. Please open an issue with the output above."
 fi
-BINARY="$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)/${APP_NAME}"
+BIN_DIR="$(swift build "${SWIFT_FLAGS[@]}" "${INTENT_FLAGS[@]}" --show-bin-path)"
+BINARY="${BIN_DIR}/${APP_NAME}"
+CLI_BINARY="${BIN_DIR}/${CLI_NAME}"
 
 # --- Quit the running copy ---
 if $TOUCHES_USER_STATE && quit_app "${BINARY_PATH}"; then
@@ -109,11 +127,35 @@ STAGED_APP="${STAGE}/${APP_NAME}.app"
 
 mkdir -p "${STAGED_APP}/Contents/MacOS" "${STAGED_APP}/Contents/Resources"
 cp "${BINARY}" "${STAGED_APP}/Contents/MacOS/${APP_NAME}"
+cp "${CLI_BINARY}" "${STAGED_APP}/Contents/MacOS/${CLI_NAME}"
 cp "Resources/Info.plist" "${STAGED_APP}/Contents/Info.plist"
 cp "Resources/AppIcon.icns" "${STAGED_APP}/Contents/Resources/AppIcon.icns"
 
-# Apple silicon needs a signature. Ad hoc ones change every build, so macOS re-asks
-# for Keychain and notification access after an update; --sign avoids that.
+# App Intents metadata, from the compiler's constant values. Any failure here only skips the Shortcuts action.
+if [[ -n "${INTENTS_TOOL}" ]]; then
+  print_step "Adding the Shortcuts action"
+  find "${REPO_DIR}/Sources/${APP_NAME}" -name '*.swift' | sort > "${INTENTS_WORK}/sources.txt"
+  # The build system keeps these beside the objects; the release build writes one for the whole app module.
+  find "${BIN_DIR:h:h}" -path "*/Release/${APP_NAME}-p.build/*" -name '*.swiftconstvalues' > "${INTENTS_WORK}/consts.txt"
+  : > "${INTENTS_WORK}/none.txt"
+  if "${INTENTS_TOOL}" --output "${STAGED_APP}/Contents/Resources" --toolchain-dir "${INTENTS_TOOL:h:h:h}" \
+      --module-name "${APP_NAME}" --sdk-root "$(xcrun --show-sdk-path)" --xcode-version "$(xcodebuild -version 2>/dev/null | tail -1 | awk '{print $3}')" \
+      --platform-family macOS --deployment-target "${OS_MAJOR}.0" --target-triple "$(uname -m)-apple-macos${OS_MAJOR}.0" \
+      --source-file-list "${INTENTS_WORK}/sources.txt" --swift-const-vals-list "${INTENTS_WORK}/consts.txt" \
+      --metadata-file-list "${INTENTS_WORK}/none.txt" --static-metadata-file-list "${INTENTS_WORK}/none.txt" --force >/dev/null 2>&1 \
+      && [[ -f "${STAGED_APP}/Contents/Resources/Metadata.appintents/extract.actionsdata" ]]; then
+    print_ok "Run Script (Shortcuts and Spotlight)"
+  else
+    print_warn "couldn't generate the Shortcuts action, so it is skipped. Everything else is unaffected; Shortcuts can use links."
+  fi
+else
+  print_warn "Xcode's App Intents tool wasn't found, so there is no Shortcuts action. Links work in Shortcuts (see the README)."
+fi
+
+# Apple silicon needs a signature. Ad hoc ones change every build, so macOS can
+# reset notification settings after an update; --sign avoids that.
+# The command line tool is signed on its own first, then the bundle seals it.
+codesign --force --sign "${SIGN_IDENTITY}" "${STAGED_APP}/Contents/MacOS/${CLI_NAME}" 2>&1 | grep -v "replacing existing signature" || true
 codesign --force --sign "${SIGN_IDENTITY}" "${STAGED_APP}" 2>&1 | grep -v "replacing existing signature" || true
 codesign --verify "${STAGED_APP}"
 
@@ -122,6 +164,9 @@ mv "${STAGED_APP}" "${APP_BUNDLE}"
 print_ok "${APP_BUNDLE}"
 
 if ! $TOUCHES_USER_STATE; then
+  mkdir -p "${INSTALL_DIR}/bin"
+  ln -sfn "../${APP_NAME}.app/Contents/MacOS/${CLI_NAME}" "${INSTALL_DIR}/bin/${CLI_NAME}"
+  print_ok "${INSTALL_DIR}/bin/${CLI_NAME} (Homebrew links it onto your PATH)"
   exit 0
 fi
 
@@ -148,6 +193,22 @@ SCRIPT
   print_ok "created ${SCRIPTS_DIR} with an example script"
 fi
 
+# --- Command line ---
+print_step "Installing the ${CLI_NAME} command"
+LINK_RESULT=0
+link_cli "${APP_BUNDLE}" || LINK_RESULT=$?
+case "${LINK_RESULT}" in
+  0) print_ok "${CLI_LINK_DIR}/${CLI_NAME}" ;;
+  2) print_warn "${CLI_LINK_DIR}/${CLI_NAME} already exists and isn't ours, so it was left alone. Run it from: ${APP_BUNDLE}/Contents/MacOS/${CLI_NAME}" ;;
+  *) print_warn "the ${CLI_NAME} command wasn't installed" ;;
+esac
+if [[ "${LINK_RESULT}" == 0 && ":${PATH}:" != *":${CLI_LINK_DIR}:"* ]]; then
+  print_warn "${CLI_LINK_DIR} isn't on your PATH. Add this to ~/.zshrc:  export PATH=\"\$HOME/.local/bin:\$PATH\""
+fi
+
+# The Services menu (Finder > Services > Run a Script with ScriptRunnerBar) is cached; ask for a refresh.
+/System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
+
 # --- Launch ---
 open "${APP_BUNDLE}"
 
@@ -162,8 +223,10 @@ fi
 cat <<DONE
 
     Done. ${APP_NAME} is running in the menu bar (terminal icon).
-    Click the icon, or press ⌃⌥⌘R, to open the window.
+    Click the icon, or press ⌃⌥⌘R, to open the window; ⌃⌥⌘P opens Quick Run.
+    Drop files or text on a script to hand them to it, or use Finder's Services menu.
     Scripts folder: ${SCRIPTS_DIR}
+    Command line:   ${CLI_NAME} --help   (Tab completion: ${CLI_NAME} completions zsh)
     To uninstall:   ./Scripts/uninstall.sh
 
 DONE

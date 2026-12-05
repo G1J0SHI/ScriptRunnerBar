@@ -4,6 +4,24 @@ import ScriptRunnerBarCore
 extension AppModel {
     static let repeatChoices: [TimeInterval] = [10, 30, 60, 300]
 
+    // MARK: - Terminal
+
+    /// In the terminal app chosen in Settings, for sudo, htop, vim, fzf, ssh and other programs that need a real one.
+    /// Not part of the run list, so it isn't counted, logged or scheduled.
+    func runInTerminal(_ script: Script, typed: String? = nil) {
+        if let problem = preflightProblem(for: script) {
+            alert = AlertContent(title: "Can\u{2019}t run \(script.displayName)", message: problem)
+            return
+        }
+        do {
+            try script.prepareToRun()
+            let arguments = try resolvedArguments(for: script, typed: typed ?? arguments(for: script))
+            try SystemActions.launch(preferences.terminalApp, running: TerminalCommand.shellCommand(for: script, arguments: arguments))
+        } catch {
+            alert = AlertContent(couldnt: "open \(preferences.terminalApp.displayName)", error: error)
+        }
+    }
+
     // MARK: - Repeating
 
     /// nil runs once. Turning it on for a finished tab schedules the next run.
@@ -58,7 +76,7 @@ extension AppModel {
         guard minutes > 0 else { return }
         Task { [weak self, weak tab] in
             try? await Task.sleep(for: .seconds(Double(minutes) * 60))
-            guard let self, let tab, tab.outcome == .success, !tab.isRepeating, selectedTab?.id != tab.id else { return }
+            guard let self, let tab, tab.outcome == .success, !tab.isRepeating, !isPinned(tab), selectedTab?.id != tab.id else { return }
             close(tab)
         }
     }
@@ -136,12 +154,8 @@ extension AppModel {
     }
 
     func saveEnvironments(_ environments: [RequestEnvironment]) {
-        do {
-            try environmentLibrary.replace(with: environments)
-            isEditingEnvironments = false
-        } catch {
-            alert = AlertContent(couldnt: "save the environments", error: error)
-        }
+        environmentLibrary.replace(with: environments)
+        isEditingEnvironments = false
     }
 
     func missingVariablesAlert(for script: Script, missing: [String]) -> AlertContent {

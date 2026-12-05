@@ -35,5 +35,6 @@ struct ToolboxSheet: View {
         .padding(20)
         .frame(width: 580, height: 600)
         .onAppear { shown = Set(Toolbox.scripts.filter(model.isShown).map(\.id)) }
+        .onDisappear { model.markBuiltInsSeen() }
     }
 }

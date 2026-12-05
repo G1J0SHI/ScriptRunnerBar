@@ -6,6 +6,13 @@ final class RunHistoryTests: XCTestCase {
         RunRecord(scriptID: id, outcome: outcome, duration: 1, finishedAt: Date(timeIntervalSince1970: seconds))
     }
 
+    func testASummarySaysWhenHowAndHowLong() {
+        let failed = RunRecord(scriptID: "a", outcome: .failure(exitCode: 2), duration: 3, finishedAt: Date(timeIntervalSince1970: 0))
+        let summary = failed.summary(now: Date(timeIntervalSince1970: 300))
+        XCTAssertTrue(summary.hasPrefix("Last run "), summary)
+        XCTAssertTrue(summary.contains("5 minutes ago") && summary.contains("Failed (exit 2)"), summary)
+    }
+
     func testNewestRecordComesFirst() {
         var history = RunHistory()
         history.record(record("/a.sh", at: 1))
