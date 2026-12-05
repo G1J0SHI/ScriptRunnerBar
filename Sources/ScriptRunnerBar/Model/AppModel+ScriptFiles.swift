@@ -60,17 +60,22 @@ extension AppModel {
     func edit(_ script: Script) {
         if script.isRequest { return editRequest(script) }
         do {
-            scriptEditor = try ScriptEditorDraft(script: script, source: script.loadSource())
+            try editors.open(ScriptEditorDraft(script: script, source: script.loadSource()), model: self)
             if !isMainWindowOpen { SystemActions.showMainWindow() }
         } catch {
             alert = AlertContent(couldnt: "open \(script.filename)", error: error)
         }
     }
 
-    /// Reloads first so it runs the script as saved, not the stale list entry.
-    func runAfterEditing(_ script: Script) {
+    /// Runs the script as saved and returns the tab it ran in, which the editor shows under the code. Running again
+    /// reuses that tab. A script that opens a terminal window instead has no tab.
+    func runForEditor(_ script: Script, arguments: String, reusing tab: OutputTab?) -> OutputTab? {
         reloadScripts()
-        if let current = self.script(id: script.id) { toggleRun(current) }
+        let current = self.script(id: script.id) ?? script
+        let existing = tab.flatMap { candidate in tabs.contains { $0 === candidate } ? candidate : nil }
+        let before = Set(tabs.map(\.id))
+        requestRun(current, arguments: arguments, in: existing)
+        return existing ?? tabs.first { !before.contains($0.id) }
     }
 
     func showNewScript(at url: URL) {

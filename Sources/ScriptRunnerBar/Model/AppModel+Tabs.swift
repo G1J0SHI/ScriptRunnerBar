@@ -28,7 +28,7 @@ extension AppModel {
     }
 
     func closeFinishedTabs() {
-        tabs.filter(\.isFinished).forEach(close)
+        tabs.filter { $0.isFinished && !isPinned($0) }.forEach(close)
     }
 
     func selectNextTab() { cycleTab(by: 1) }
@@ -44,8 +44,31 @@ extension AppModel {
         if let tab = selectedTab { SystemActions.copyToClipboard(tab.text) }
     }
 
+    func copySelectedTabOutputAsMarkdown() {
+        if let tab = selectedTab { SystemActions.copyToClipboard(tab.markdown) }
+    }
+
+    var canInterruptSelectedTab: Bool { selectedTab.map { !$0.isFinished && $0.run != nil } ?? false }
+
+    func interruptSelectedTab() {
+        selectedTab?.interrupt()
+    }
+
     func clearSelectedTabOutput() {
         selectedTab?.clear()
+    }
+
+    func canRunAgain(_ tab: OutputTab) -> Bool {
+        guard let script = script(id: tab.scriptID) else { return false }
+        return script.isExecutable && !isRunning(script)
+    }
+
+    func runAgain(_ tab: OutputTab) {
+        guard canRunAgain(tab), let script = script(id: tab.scriptID) else {
+            SystemActions.beep()
+            return
+        }
+        requestRun(script, arguments: tab.arguments, in: tab)
     }
 
     var canRunSelectedTabAgain: Bool { selectedTab.map(canRunAgain) ?? false }

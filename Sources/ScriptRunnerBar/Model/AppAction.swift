@@ -4,15 +4,17 @@ import SwiftUI
 /// tooltips can't disagree on titles, keys or enabled states.
 @MainActor
 enum AppAction: CaseIterable {
-    case showMyScripts, showBuiltIns, showRequests, newScript, newRequest, openToolbox, chooseFolder, revealFolder, refresh, find, toggleFavorite, stopAll
+    case showMyScripts, showBuiltIns, showRequests, showHistory, newScript, newRequest, openToolbox, chooseFolder, revealFolder, refresh, find, toggleFavorite, stopAll
+    case searchScripts, openShell, quickRun, pinTab, compareWithPinned
     case runAgain, copyOutput, saveOutput, clearOutput, nextTab, previousTab, closeTab, closeFinishedTabs
-    case findInOutput, biggerText, smallerText, actualSizeText, editEnvironments
+    case findInOutput, biggerText, smallerText, actualSizeText, editEnvironments, interrupt, copyOutputAsMarkdown, sendOutput
 
     var title: String {
         switch self {
         case .showMyScripts: "Show My Scripts"
         case .showBuiltIns: "Show Built-in Scripts"
         case .showRequests: "Show Requests"
+        case .showHistory: "Show History"
         case .newScript: "New Script\u{2026}"
         case .newRequest: "New Request from cURL\u{2026}"
         case .openToolbox: "Built-in Scripts\u{2026}"
@@ -22,6 +24,11 @@ enum AppAction: CaseIterable {
         case .find: "Filter Scripts"
         case .toggleFavorite: "Add to or Remove from Favorites"
         case .stopAll: "Stop All Running Scripts"
+        case .searchScripts: "Search All Scripts\u{2026}"
+        case .openShell: "Shell\u{2026}"
+        case .quickRun: "Quick Run\u{2026}"
+        case .pinTab: "Pin or Unpin Output"
+        case .compareWithPinned: "Compare with Pinned Output\u{2026}"
         case .runAgain: "Run Again"
         case .copyOutput: "Copy Tab Output"
         case .saveOutput: "Save Tab Output\u{2026}"
@@ -35,6 +42,9 @@ enum AppAction: CaseIterable {
         case .smallerText: "Smaller Output Text"
         case .actualSizeText: "Default Output Text Size"
         case .editEnvironments: "Edit Request Environments\u{2026}"
+        case .interrupt: "Interrupt Run"
+        case .copyOutputAsMarkdown: "Copy Tab Output as Markdown"
+        case .sendOutput: "Send Tab Output To\u{2026}"
         }
     }
 
@@ -43,17 +53,21 @@ enum AppAction: CaseIterable {
         case .showMyScripts: "1"
         case .showBuiltIns: "2"
         case .showRequests: "3"
+        case .showHistory: "4"
         case .newScript, .newRequest, .openToolbox: "n"
-        case .find, .findInOutput: "f"
+        case .find, .findInOutput, .searchScripts: "f"
         case .biggerText: "+"
         case .smallerText: "-"
         case .actualSizeText: "0"
         case .editEnvironments: "e"
+        case .openShell: "t"
+        case .quickRun, .pinTab, .sendOutput: "p"
+        case .compareWithPinned: "d"
         case .chooseFolder: "o"
         case .revealFolder, .refresh, .runAgain: "r"
         case .toggleFavorite: "d"
         case .stopAll: "."
-        case .copyOutput: "c"
+        case .copyOutput, .copyOutputAsMarkdown, .interrupt: "c"
         case .saveOutput: "s"
         case .clearOutput: "k"
         case .nextTab: "]"
@@ -64,11 +78,13 @@ enum AppAction: CaseIterable {
 
     private var modifiers: EventModifiers {
         switch self {
-        case .showMyScripts, .showBuiltIns, .showRequests, .newScript, .refresh, .find, .toggleFavorite, .stopAll, .saveOutput, .clearOutput,
-             .biggerText, .smallerText, .actualSizeText: .command
-        case .openToolbox, .chooseFolder, .revealFolder, .copyOutput, .nextTab, .previousTab, .closeTab:
+        case .showMyScripts, .showBuiltIns, .showRequests, .showHistory, .newScript, .refresh, .find, .toggleFavorite, .stopAll, .saveOutput, .clearOutput,
+             .biggerText, .smallerText, .actualSizeText, .quickRun: .command
+        case .openToolbox, .chooseFolder, .revealFolder, .copyOutput, .nextTab, .previousTab, .closeTab, .searchScripts, .pinTab,
+             .compareWithPinned:
             [.command, .shift]
-        case .runAgain, .newRequest, .findInOutput, .editEnvironments: [.command, .option]
+        case .runAgain, .newRequest, .findInOutput, .editEnvironments, .copyOutputAsMarkdown, .openShell, .sendOutput: [.command, .option]
+        case .interrupt: .control
         case .closeFinishedTabs: [.command, .option, .shift]
         }
     }
@@ -91,17 +107,20 @@ enum AppAction: CaseIterable {
         switch self {
         case .stopAll: model.hasRunningScripts
         case .runAgain: model.canRunSelectedTabAgain
-        case .copyOutput, .clearOutput, .closeTab: model.selectedTab != nil
-        // The script editor has its own Save (\u{2318}S) and filter shortcuts, so these step aside while it's open.
-        case .saveOutput: model.selectedTab != nil && model.scriptEditor == nil
+        case .copyOutput, .copyOutputAsMarkdown, .clearOutput, .closeTab: model.selectedTab != nil
+        case .interrupt: model.canInterruptSelectedTab
+        case .sendOutput: model.isMainWindowOpen && (model.selectedTab.map(model.canSendOutput) ?? false)
+        case .saveOutput: model.selectedTab != nil
         case .findInOutput: model.isMainWindowOpen && model.selectedTab != nil
-        // The size is clamped, and menus don't observe UserDefaults anyway.
         case .biggerText, .smallerText, .actualSizeText, .editEnvironments: true
         case .nextTab, .previousTab: model.tabs.count > 1
         case .closeFinishedTabs: model.hasFinishedTabs
         case .toggleFavorite: model.isMainWindowOpen && model.selectedScript != nil
-        case .find: model.isMainWindowOpen && model.scriptEditor == nil
-        case .showMyScripts, .showBuiltIns, .showRequests, .newScript, .newRequest, .openToolbox, .chooseFolder:
+        case .pinTab: model.canPinSelectedTab
+        case .compareWithPinned: model.canCompareWithPinned
+        case .find: model.isMainWindowOpen
+        case .showMyScripts, .showBuiltIns, .showRequests, .showHistory, .newScript, .newRequest, .openToolbox, .chooseFolder, .searchScripts, .openShell,
+             .quickRun:
             model.isMainWindowOpen
         case .revealFolder, .refresh: true
         }
@@ -112,6 +131,7 @@ enum AppAction: CaseIterable {
         case .showMyScripts: model.scriptTab = .mine
         case .showBuiltIns: model.scriptTab = .builtIn
         case .showRequests: model.scriptTab = .requests
+        case .showHistory: model.scriptTab = .history
         case .newScript: model.promptForNewScript()
         case .newRequest: model.promptForNewRequest()
         case .openToolbox: model.browseToolbox()
@@ -121,8 +141,16 @@ enum AppAction: CaseIterable {
         case .find: model.focusSearch()
         case .toggleFavorite: model.toggleFavoriteForSelection()
         case .stopAll: model.stopAll()
+        case .searchScripts: model.beginSearchingScripts()
+        case .openShell: model.isShellOpen = true
+        case .quickRun: model.openQuickRun()
+        case .pinTab: model.togglePinSelectedTab()
+        case .compareWithPinned: model.compareWithPinned()
         case .runAgain: model.runSelectedTabAgain()
         case .copyOutput: model.copySelectedTabOutput()
+        case .copyOutputAsMarkdown: model.copySelectedTabOutputAsMarkdown()
+        case .sendOutput: if let tab = model.selectedTab { model.beginSendingOutput(of: tab) }
+        case .interrupt: model.interruptSelectedTab()
         case .saveOutput: model.saveSelectedTabOutput()
         case .clearOutput: model.clearSelectedTabOutput()
         case .nextTab: model.selectNextTab()

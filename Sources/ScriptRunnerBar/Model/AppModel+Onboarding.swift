@@ -7,7 +7,7 @@ extension AppModel {
 
     func showOnboarding() {
         isShowingOnboarding = true
-        if !isMainWindowOpen { SystemActions.showMainWindow() } // the sheet belongs to the window
+        if !isMainWindowOpen { SystemActions.showMainWindow() }
     }
 
     func dismissOnboarding() {
@@ -17,5 +17,6 @@ extension AppModel {
     /// However the setup was closed (Done, or Esc), it counts as seen.
     func onboardingDismissed() {
         hasCompletedOnboarding = true
+        markBuiltInsSeen()
     }
 }

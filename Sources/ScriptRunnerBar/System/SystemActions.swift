@@ -1,4 +1,5 @@
 import AppKit
+import ScriptRunnerBarCore
 import UniformTypeIdentifiers
 
 /// The macOS services SwiftUI has no API for.
@@ -70,7 +71,64 @@ enum SystemActions {
         let errorDescription: String?
     }
 
-    /// The first run asks permission to control Terminal (Info.plist explains why).
+    /// A question with a Cancel and one named action. Returns whether the action was chosen.
+    static func confirm(title: String, message: String, button: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: button)
+        NSApp.activate()
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    static func chooseSaveURL(name: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        NSApp.activate()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    static func chooseFolder(message: String) -> URL? {
+        let panel = NSOpenPanel()
+        panel.message = message
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        NSApp.activate()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    static func chooseOpenURL(message: String) -> URL? {
+        let panel = NSOpenPanel()
+        panel.message = message
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        NSApp.activate()
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// Terminals that are installed, so Settings only offers what will work. Terminal itself always is.
+    static func installedTerminalApps() -> [TerminalApp] {
+        TerminalApp.allCases.filter {
+            $0 == .terminal || NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleIdentifier) != nil
+        }
+    }
+
+    static func launch(_ terminal: TerminalApp, running command: String) throws {
+        switch terminal.invocation(running: command) {
+        case .appleScript(let source):
+            try runAppleScript(source)
+        case .open(let app, let arguments):
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            process.arguments = ["-na", app] + arguments
+            try process.run()
+        }
+    }
+
+    /// The first run asks permission to control the terminal (Info.plist explains why).
     static func runAppleScript(_ source: String) throws {
         var error: NSDictionary?
         NSAppleScript(source: source)?.executeAndReturnError(&error)
