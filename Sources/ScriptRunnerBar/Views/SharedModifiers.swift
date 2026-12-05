@@ -44,6 +44,25 @@ extension View {
             Text(pending.script.confirmationPrompt ?? "")
         }
         .confirmationDialog(
+            linkTitle(for: model.pendingLink),
+            isPresented: model.isPresent(\.pendingLink),
+            titleVisibility: .visible,
+            presenting: model.pendingLink
+        ) { pending in
+            if pending.script == nil {
+                Button("Create") { model.confirm(pending, alwaysAllow: false) }
+            } else {
+                Button("Run Once") { model.confirm(pending, alwaysAllow: false) }
+                // A script that asks its own question is always asked, so allowing it would promise nothing.
+                if pending.script?.confirmationPrompt == nil {
+                    Button("Always Allow") { model.confirm(pending, alwaysAllow: true) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { pending in
+            Text(linkMessage(for: pending))
+        }
+        .confirmationDialog(
             deletionTitle(for: model.scriptPendingDeletion),
             isPresented: model.isPresent(\.scriptPendingDeletion),
             titleVisibility: .visible,
@@ -56,6 +75,22 @@ extension View {
                 ? "The request is removed from ScriptRunnerBar. Copy its cURL command first to keep it."
                 : "\(script.filename) can be restored from the Trash.")
         }
+    }
+
+    private func linkTitle(for pending: PendingLink?) -> String {
+        guard let pending else { return "" }
+        guard let script = pending.script else { return "Create a script from a link?" }
+        return "Run \u{201C}\(script.displayName)\u{201D} from a link?"
+    }
+
+    private func linkMessage(for pending: PendingLink) -> String {
+        guard let script = pending.script else {
+            return "A link wants to create a script named \u{201C}\(pending.link.newName ?? "")\u{201D}."
+        }
+        var lines = ["Something outside ScriptRunnerBar asked to run this."]
+        if !pending.commandLine.isEmpty { lines.append("Arguments: \(pending.commandLine)") }
+        if let question = script.confirmationPrompt { lines.append(question) }
+        return lines.joined(separator: "\n")
     }
 
     private func deletionTitle(for script: Script?) -> String {
@@ -90,5 +125,17 @@ struct IconLabel: View {
             .labelStyle(.iconOnly)
             .frame(width: 20, height: 20)
             .contentShape(.rect)
+    }
+}
+
+extension View {
+    /// A notice above or below the code: a tinted glass card inset from the edges, so it reads as a message about the
+    /// file rather than a see-through strip across it.
+    func editorBanner(tint: Color) -> some View {
+        padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .glassEffect(.regular.tint(tint.opacity(0.18)), in: .rect(cornerRadius: 12))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
     }
 }

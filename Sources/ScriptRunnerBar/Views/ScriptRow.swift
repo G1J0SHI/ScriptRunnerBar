@@ -1,11 +1,16 @@
 import ScriptRunnerBarCore
 import SwiftUI
 
+// MARK: - ScriptRow
+
 /// Run state is read from the model, never stored here. Every control is
 /// always visible: nothing hides behind the pointer.
 struct ScriptRow: View {
     let script: Script
     @Environment(AppModel.self) private var model
+    @State private var isDropTarget = false
+
+    // MARK: - Body
 
     var body: some View {
         let running = model.isRunning(script)
@@ -16,7 +21,7 @@ struct ScriptRow: View {
             Spacer(minLength: 8)
             LastRunBadge(record: model.lastRun(of: script))
 
-            argumentsField
+            if script.argumentSpecs.isEmpty { argumentsField } else { ArgumentFormView(script: script) }
             ArgumentsMenu(script: script)
             favoriteButton
             sourceButton
@@ -30,7 +35,15 @@ struct ScriptRow: View {
             .frame(width: 16, height: 16)
         }
         .padding(.vertical, 4)
+        .background(isDropTarget ? Theme.sparkle.highlight : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .dropDestination(for: ScriptDrop.self) { items, _ in
+            guard let input = ScriptDrop.input(from: items) else { return false }
+            model.run(script, with: input)
+            return true
+        } isTargeted: { isDropTarget = $0 }
     }
+
+    // MARK: - Subviews
 
     @ViewBuilder
     private var icon: some View {
@@ -67,7 +80,7 @@ struct ScriptRow: View {
             .textFieldStyle(.roundedBorder)
             .controlSize(.small)
             .font(.system(.caption, design: .monospaced))
-            .frame(width: 190)
+            .frame(width: 220)
             .onSubmit { model.toggleRun(script) }
             .help(script.argumentsHint.map { "Arguments: \($0)" } ?? "Arguments, as you\u{2019}d type them in a shell")
             .accessibilityLabel("Arguments for \(script.displayName)")
@@ -127,7 +140,7 @@ struct ScriptRow: View {
                 isFavorite ? "Remove \(script.displayName) from Favorites" : "Add \(script.displayName) to Favorites",
                 systemImage: isFavorite ? "star.fill" : "star"
             )
-            .foregroundStyle(isFavorite ? Color.yellow : Color.secondary)
+            .foregroundStyle(isFavorite ? Theme.sparkle : Color.secondary)
         }
         .buttonStyle(.borderless)
         .help(isFavorite ? "Remove from Favorites (\u{2318}D)" : "Add to Favorites (\u{2318}D)")
@@ -156,6 +169,8 @@ struct ScriptRow: View {
     }
 }
 
+// MARK: - ArgumentsMenu
+
 private struct ArgumentsMenu: View {
     let script: Script
     @Environment(AppModel.self) private var model
@@ -177,6 +192,8 @@ private struct ArgumentsMenu: View {
                 Text("Arguments you run with appear here")
             }
             Divider()
+            Button("Copy Link to Script") { model.copyLink(for: script) }
+            Divider()
             if presets.contains(current) {
                 Button("Remove \u{201C}\(current)\u{201D} from Saved") { store.removePreset(current, for: script) }
             } else {
@@ -191,7 +208,6 @@ private struct ArgumentsMenu: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        // On the Menu itself: AppKit ignores a frame set on a Menu's label.
         .frame(width: 20, height: 20)
         .help("Recent and saved arguments")
     }
@@ -203,21 +219,16 @@ private struct ArgumentsMenu: View {
     }
 }
 
+// MARK: - LastRunBadge
+
 /// How the last run went, in a fixed slot so rows stay aligned.
 private struct LastRunBadge: View {
     let record: RunRecord?
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter
-    }()
-
     var body: some View {
         Group {
             if let record {
-                let when = Self.relativeFormatter.localizedString(for: record.finishedAt, relativeTo: Date())
-                let summary = "Last run \(when): \(record.outcome.statusDescription) after \(RunDuration.string(from: record.duration))"
+                let summary = record.summary()
                 Image(systemName: record.outcome.symbol)
                     .foregroundStyle(record.outcome.color)
                     .help(summary)
@@ -228,5 +239,25 @@ private struct LastRunBadge: View {
         }
         .font(.subheadline)
         .frame(width: 14)
+    }
+}
+
+// MARK: - ScriptDrop
+
+/// A file or some text dragged onto a row: files become the script's arguments, text its standard input.
+private enum ScriptDrop: Transferable {
+    case file(URL)
+    case text(String)
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(importing: { (url: URL) in url.isFileURL ? Self.file(url) : Self.text(url.absoluteString) })
+        ProxyRepresentation(importing: { (text: String) in Self.text(text) })
+    }
+
+    static func input(from items: [ScriptDrop]) -> ScriptInput? {
+        let files = items.compactMap { if case .file(let url) = $0 { url } else { nil } }
+        if !files.isEmpty { return .files(files) }
+        let text = items.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n")
+        return text.isEmpty ? nil : .text(PipedOutput(text: text, source: "Dropped text"))
     }
 }

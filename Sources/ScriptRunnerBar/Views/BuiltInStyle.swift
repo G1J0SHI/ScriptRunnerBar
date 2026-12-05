@@ -3,8 +3,6 @@ import SwiftUI
 
 /// How built-ins look everywhere, so they stand out from the user's scripts.
 extension ToolboxCategory {
-    static let tint = Color.indigo
-
     var symbol: String {
         switch self {
         case .git: "arrow.triangle.branch"
@@ -32,9 +30,9 @@ struct BuiltInIcon: View {
     var body: some View {
         Image(systemName: category.symbol)
             .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(ToolboxCategory.tint)
+            .foregroundStyle(Theme.secondary)
             .frame(width: size, height: size)
-            .background(ToolboxCategory.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: size * 0.25))
+            .background(Theme.secondary.wash, in: RoundedRectangle(cornerRadius: size * 0.25))
             .accessibilityLabel("Built-in \(category.title) script")
     }
 }
@@ -54,6 +52,39 @@ struct Badge: View {
             .foregroundStyle(tint)
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
-            .background(tint.opacity(0.15), in: Capsule())
+            .background(tint.wash, in: Capsule())
+    }
+}
+
+extension ToolboxEffect {
+    var symbol: String {
+        switch self {
+        case .clipboardRead: "doc.on.clipboard"
+        case .clipboardWrite: "doc.on.doc"
+        case .files: "doc.badge.plus"
+        case .repositories: "arrow.triangle.pull"
+        case .commits: "arrow.uturn.backward"
+        case .settings: "switch.2"
+        case .processes: "xmark.octagon"
+        case .server: "server.rack"
+        case .admin: "lock.shield"
+        case .simulator: "iphone"
+        case .permission: "hand.raised"
+        }
+    }
+}
+
+extension ArgumentSpec {
+    var kindDescription: String {
+        switch kind {
+        case .text: "text"
+        case .choice(let options): "one of " + options.joined(separator: ", ")
+        case .number: "number"
+        case .flag: "on or off"
+        case .file: "file"
+        case .folder: "folder"
+        case .repo: "git repository"
+        case .secret: "hidden text"
+        }
     }
 }

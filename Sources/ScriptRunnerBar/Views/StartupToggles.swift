@@ -12,8 +12,8 @@ struct StartupToggles: View {
             get: { model.isGlobalHotKeyEnabled },
             set: { model.setGlobalHotKeyEnabled($0) }
         )) {
-            Text("Show window with \(GlobalHotKey.displayString) from any app")
-            Text("Opens straight into the filter: type a name, press Return to run it.")
+            Text("Global shortcuts: \(GlobalHotKey.Shortcut.showWindow.displayString) and \(GlobalHotKey.Shortcut.quickRun.displayString)")
+            Text("From any app, \(GlobalHotKey.Shortcut.showWindow.displayString) opens the window in its filter and \(GlobalHotKey.Shortcut.quickRun.displayString) opens Quick Run.")
         }
     }
 }

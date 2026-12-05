@@ -1,14 +1,19 @@
 import ScriptRunnerBarCore
 import SwiftUI
 
+// MARK: - BuiltInPicker
+
 struct BuiltInPicker: View {
     @Environment(AppModel.self) private var model
     @Binding var shown: Set<ToolboxScript.ID>
     var minListHeight: CGFloat = 300
     @State private var query = ""
+    @State private var newIDs: Set<ToolboxScript.ID> = []
 
     private var everything: Set<ToolboxScript.ID> { Set(Toolbox.scripts.map(\.id)) }
     private var locked: Set<ToolboxScript.ID> { Set(Toolbox.scripts.filter(model.isRunning).map(\.id)) }
+
+    // MARK: - Body
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -22,11 +27,13 @@ struct BuiltInPicker: View {
                 )
             }
 
+            if query.isEmpty { starterPacks }
+
             List {
                 ForEach(matchingCategories, id: \.category) { group in
                     Section {
                         ForEach(group.tools) { tool in
-                            ToolboxRow(tool: tool, isLocked: locked.contains(tool.id), shown: $shown)
+                            ToolboxRow(tool: tool, isLocked: locked.contains(tool.id), isNew: newIDs.contains(tool.id), shown: $shown)
                         }
                     } header: {
                         categoryHeader(group.category, tools: group.tools)
@@ -39,10 +46,37 @@ struct BuiltInPicker: View {
                 if matchingCategories.isEmpty { ContentUnavailableView.search(text: query) }
             }
 
-            Text("\(shown.count) of \(everything.count) selected")
+            Text("\(shown.count) of \(everything.count) selected" + (newIDs.isEmpty ? "" : " \u{00B7} \(newIDs.count) new"))
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
+        .onAppear { newIDs = model.newBuiltIns }
+    }
+
+    // MARK: - Subviews
+
+    private var starterPacks: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Text("Start with").font(.caption).foregroundStyle(.secondary)
+                ForEach(StarterPack.all) { pack in packButton(pack) }
+            }
+        }
+    }
+
+    private func packButton(_ pack: StarterPack) -> some View {
+        let selected = pack.isFullySelected(in: shown)
+        let changeable = pack.scriptIDs.subtracting(locked)
+        return Button {
+            if selected { shown.subtract(changeable) } else { shown.formUnion(changeable) }
+        } label: {
+            Label(pack.title, systemImage: selected ? "checkmark" : pack.symbol)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .tint(selected ? Theme.secondary : nil)
+        .help("\(pack.summary) (\(pack.scriptIDs.count) scripts). " + (selected ? "Click to take them out again." : "Click to add them."))
+        .accessibilityLabel("\(selected ? "Remove" : "Add") the \(pack.title) pack, \(pack.scriptIDs.count) scripts")
     }
 
     private var matchingCategories: [(category: ToolboxCategory, tools: [ToolboxScript])] {
@@ -74,7 +108,7 @@ struct BuiltInPicker: View {
     private func categoryHeader(_ category: ToolboxCategory, tools: [ToolboxScript]) -> some View {
         HStack {
             Label(category.title, systemImage: category.symbol)
-                .foregroundStyle(ToolboxCategory.tint)
+                .foregroundStyle(Theme.secondary)
             Spacer()
             selectAllButton(Set(tools.map(\.id)), select: "Select all", clear: "Clear all", in: category.title)
                 .buttonStyle(.link)
@@ -96,12 +130,28 @@ struct BuiltInPicker: View {
     }
 }
 
+// MARK: - ToolboxRow
+
 private struct ToolboxRow: View {
     let tool: ToolboxScript
     let isLocked: Bool
+    let isNew: Bool
     @Binding var shown: Set<ToolboxScript.ID>
+    @State private var showsPreview = false
 
     var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            toggle
+            Button { showsPreview.toggle() } label: { Image(systemName: "info.circle") }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("What \(tool.name) asks for and does")
+                .accessibilityLabel("About \(tool.name)")
+                .popover(isPresented: $showsPreview, arrowEdge: .trailing) { BuiltInPreview(tool: tool) }
+        }
+    }
+
+    private var toggle: some View {
         Toggle(isOn: isOnBinding) {
             HStack(alignment: .top, spacing: 10) {
                 BuiltInIcon(category: tool.category, size: 24)
@@ -109,7 +159,8 @@ private struct ToolboxRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(tool.name).font(.body.weight(.medium))
-                        if isLocked { Badge("Running", tint: .accentColor) }
+                        if isLocked { Badge("Running", tint: Theme.sparkle) }
+                        if isNew { Badge("New", tint: Theme.sparkle) }
                     }
                     if let summary = tool.summary {
                         Text(summary)
