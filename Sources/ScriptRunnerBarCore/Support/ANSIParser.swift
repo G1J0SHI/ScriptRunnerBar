@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ANSIColor: Equatable, Sendable {
+public enum ANSIColor: Equatable, Hashable, Sendable {
     case palette(UInt8)
     case rgb(red: UInt8, green: UInt8, blue: UInt8)
 }
@@ -28,8 +28,10 @@ public struct StyledText: Equatable, Sendable {
     }
 }
 
-/// SGR sequences (colours, bold...) set the style; every other escape sequence is dropped.
-/// The style, and a sequence cut off at the end of a chunk, carry over to the next chunk.
+// MARK: - ANSIParser
+
+/// SGR sequences set the style, cursor and erase sequences become controls, and the rest are dropped.
+/// The style and a sequence cut off at the end of a chunk carry over to the next one.
 struct ANSIParser {
     private static let escape: Unicode.Scalar = "\u{1B}"
     private static let maxPendingLength = 256
@@ -37,24 +39,30 @@ struct ANSIParser {
     private var style = ANSIStyle.plain
     private var pending = ""
 
+    /// Text only: what the output reads as with all cursor movement ignored.
     mutating func parse(_ chunk: String) -> [StyledText] {
+        parseTokens(chunk).runs
+    }
+
+    mutating func parseTokens(_ chunk: String) -> [TerminalToken] {
         let input = pending + chunk
         pending = ""
         guard input.unicodeScalars.contains(Self.escape) else {
-            return input.isEmpty ? [] : [StyledText(input, style: style)]
+            return input.isEmpty ? [] : [.text(StyledText(input, style: style))]
         }
 
-        var runs: [StyledText] = []
+        var tokens: [TerminalToken] = []
         var text = String.UnicodeScalarView()
         let scalars = input.unicodeScalars
         var index = scalars.startIndex
 
         func flush() {
             guard !text.isEmpty else { return }
-            if let last = runs.last, last.style == style {
-                runs[runs.count - 1].text += String(text)
+            if case .text(var last)? = tokens.last, last.style == style {
+                last.text += String(text)
+                tokens[tokens.count - 1] = .text(last)
             } else {
-                runs.append(StyledText(String(text), style: style))
+                tokens.append(.text(StyledText(String(text), style: style)))
             }
             text = String.UnicodeScalarView()
         }
@@ -71,23 +79,29 @@ struct ANSIParser {
                     pending = rest
                     break
                 }
-                index = scalars.index(after: index) // drop the lone ESC, keep the text
+                index = scalars.index(after: index)
                 continue
             }
             if let codes = sequence.sgrCodes {
                 flush()
                 style.apply(codes)
+            } else if let control = sequence.control {
+                flush()
+                tokens.append(.control(control))
             }
             index = sequence.end
         }
         flush()
-        return runs
+        return tokens
     }
 
     private struct Sequence {
         let end: String.UnicodeScalarView.Index
-        let sgrCodes: [Int]?
+        var sgrCodes: [Int]?
+        var control: TerminalControl?
     }
+
+    // MARK: - Private
 
     private static func sequence(in scalars: String.UnicodeScalarView, at start: String.UnicodeScalarView.Index) -> Sequence? {
         let introducer = scalars.index(after: start)
@@ -122,7 +136,11 @@ struct ANSIParser {
             case 0x40...0x7E:
                 let end = scalars.index(after: index)
                 let isSGR = value == 0x6D && parameters.allSatisfy { $0.isNumber || $0 == ";" || $0 == ":" }
-                guard isSGR else { return Sequence(end: end, sgrCodes: nil) }
+                guard isSGR else {
+                    let isPlain = parameters.allSatisfy { $0.isNumber || $0 == ";" }
+                    let control = isPlain ? Self.control(final: scalars[index], parameters: parameters) : nil
+                    return Sequence(end: end, sgrCodes: nil, control: control)
+                }
                 let codes = parameters
                     .split(omittingEmptySubsequences: false) { $0 == ";" || $0 == ":" }
                     .map { Int($0) ?? 0 }
@@ -133,6 +151,26 @@ struct ANSIParser {
             }
         }
         return nil
+    }
+
+    private static func control(final: Unicode.Scalar, parameters: String) -> TerminalControl? {
+        let first = parameters.split(separator: ";", omittingEmptySubsequences: false).first.flatMap { Int($0) }
+        let count = min(max(1, first ?? 1), 10000)
+        let mode: EraseMode = switch first ?? 0 {
+        case 1: .toStart
+        case 2, 3: .all
+        default: .toEnd
+        }
+        return switch final {
+        case "A": .cursorUp(count)
+        case "B": .cursorDown(count)
+        case "C": .cursorForward(count)
+        case "D": .cursorBackward(count)
+        case "G": .cursorColumn(count)
+        case "K": .eraseLine(mode)
+        case "J": .eraseDisplay(mode)
+        default: nil
+        }
     }
 
     /// OSC and friends: everything up to BEL or ESC \.
@@ -150,6 +188,8 @@ struct ANSIParser {
         return nil
     }
 }
+
+// MARK: - ANSIStyle
 
 private extension ANSIStyle {
     mutating func apply(_ codes: [Int]) {

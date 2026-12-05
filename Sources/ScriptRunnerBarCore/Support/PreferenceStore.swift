@@ -10,7 +10,16 @@ public final class PreferenceStore {
     private static let savedRequestsKey = "savedRequests"
     private static let argumentMemoryKey = "argumentMemory"
     private static let activeEnvironmentKey = "activeRequestEnvironment"
+    private static let requestEnvironmentsKey = "requestEnvironments"
     private static let onboardingKey = "hasCompletedOnboarding"
+    private static let seenBuiltInVersionKey = "seenBuiltInVersion"
+    private static let linkPolicyKey = "linkPolicy"
+    private static let terminalAppKey = "terminalApp"
+    private static let shellHistoryKey = "shellHistory"
+    private static let shellFolderKey = "shellFolder"
+    private static let userEnvironmentKey = "userEnvironment"
+    private static let automationEnabledKey = "automationEnabled"
+    private static let automationAllowedKey = "automationAllowedScripts"
 
     static var defaultScriptsDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Scripts")
@@ -74,6 +83,50 @@ public final class PreferenceStore {
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.argumentMemoryKey) }
     }
 
+    public var shellHistory: [String] {
+        get { defaults.stringArray(forKey: Self.shellHistoryKey) ?? [] }
+        set { defaults.set(Array(newValue.prefix(ShellSession.historyLimit)), forKey: Self.shellHistoryKey) }
+    }
+
+    public var shellFolder: URL {
+        get {
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            guard let path = defaults.string(forKey: Self.shellFolderKey), FileManager.default.fileExists(atPath: path) else { return home }
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        set { defaults.set(newValue.path, forKey: Self.shellFolderKey) }
+    }
+
+    public var terminalApp: TerminalApp {
+        get { defaults.string(forKey: Self.terminalAppKey).flatMap(TerminalApp.init(rawValue:)) ?? .terminal }
+        set { defaults.set(newValue.rawValue, forKey: Self.terminalAppKey) }
+    }
+
+    public var linkPolicy: LinkPolicy {
+        get { decoded(LinkPolicy.self, forKey: Self.linkPolicyKey) ?? LinkPolicy() }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.linkPolicyKey) }
+    }
+
+    public var userEnvironment: UserEnvironment {
+        get { decoded(UserEnvironment.self, forKey: Self.userEnvironmentKey) ?? UserEnvironment() }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.userEnvironmentKey) }
+    }
+
+    public var isAutomationEnabled: Bool {
+        get { defaults.bool(forKey: Self.automationEnabledKey) }
+        set { defaults.set(newValue, forKey: Self.automationEnabledKey) }
+    }
+
+    public var automationAllowed: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.automationAllowedKey) ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: Self.automationAllowedKey) }
+    }
+
+    public var requestEnvironments: [RequestEnvironment] {
+        get { decoded([RequestEnvironment].self, forKey: Self.requestEnvironmentsKey) ?? [] }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.requestEnvironmentsKey) }
+    }
+
     public var activeEnvironmentID: UUID? {
         get { defaults.string(forKey: Self.activeEnvironmentKey).flatMap(UUID.init(uuidString:)) }
         set { defaults.set(newValue?.uuidString, forKey: Self.activeEnvironmentKey) }
@@ -82,6 +135,11 @@ public final class PreferenceStore {
     /// nil for missing or unreadable data (say, from a future version): start fresh, don't fail launch.
     private func decoded<Value: Decodable>(_ type: Value.Type, forKey key: String) -> Value? {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+
+    public var seenBuiltInVersion: String? {
+        get { defaults.string(forKey: Self.seenBuiltInVersionKey) }
+        set { defaults.set(newValue, forKey: Self.seenBuiltInVersionKey) }
     }
 
     public var hasCompletedOnboarding: Bool {
