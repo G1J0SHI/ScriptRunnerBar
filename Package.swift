@@ -11,6 +11,10 @@ let package = Package(
             name: "ScriptRunnerBar",
             targets: ["ScriptRunnerBar"]
         ),
+        .executable(
+            name: "srb",
+            targets: ["ScriptRunnerBarCLI"]
+        ),
         .library(
             name: "ScriptRunnerBarCore",
             targets: ["ScriptRunnerBarCore"]
@@ -19,12 +23,20 @@ let package = Package(
     targets: [
         .target(name: "ScriptRunnerBarCore"),
         .executableTarget(
+            name: "ScriptRunnerBarCLI",
+            dependencies: ["ScriptRunnerBarCore"]
+        ),
+        .executableTarget(
             name: "ScriptRunnerBar",
             dependencies: ["ScriptRunnerBarCore"]
         ),
         .testTarget(
             name: "ScriptRunnerBarCoreTests",
             dependencies: ["ScriptRunnerBarCore"]
+        ),
+        .testTarget(
+            name: "ScriptRunnerBarCLITests",
+            dependencies: ["ScriptRunnerBarCLI", "ScriptRunnerBarCore"]
         ),
     ]
 )
